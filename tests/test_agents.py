@@ -1,14 +1,17 @@
 from unittest import TestCase
+from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
 
 from agentweather.agents.bulletin import alerts_for
 from agentweather.agents.drift import check_drift, decide
+from agentweather.agents.evaluate import score_alerts
 from agentweather.agents.graph import run_graph
 from agentweather.agents.ledger import Ledger, previous_state
 from agentweather.dataset import METRICS, HourlyData
 from agentweather.modeling.registry import Champion
+from agentweather.agents.run import execute
 
 
 class Fixed:
@@ -99,6 +102,51 @@ class AgentTests(TestCase):
         self.assertEqual(results["temperature_c"]["status"], "drift")
         self.assertEqual(results["wind_direction_deg"]["score"], 2)
         self.assertEqual(results["wind_direction_deg"]["status"], "ok")
+
+    def test_bad_forecast_is_logged_without_publishing_state(self):
+        self.model.model.values[0, 1] = np.nan
+        with self.assertRaisesRegex(ValueError, "Incomplete forecast"):
+            self.run_agents()
+        self.assertEqual([r["kind"] for r in self.ledger.rows], ["failure"])
+
+    @patch("agentweather.agents.run._summary")
+    @patch("agentweather.agents.run._output")
+    @patch("agentweather.agents.run.read_history")
+    @patch("agentweather.agents.run.load_champion")
+    @patch("agentweather.agents.run.latest_window")
+    def test_same_hour_retry_skips_duplicate_forecasts_and_training(
+        self, window, champion, history, output, summary
+    ):
+        self.run_agents()
+        history.return_value = pd.DataFrame(self.ledger.rows)
+        champion.return_value = self.model
+        window.return_value = self.data
+        execute(None, None, dry_run=False, training_enabled=True)
+        output.assert_called_once_with(False)
+        self.assertIn("No duplicate run", summary.call_args.args[0])
+
+    def test_daily_promotions_keep_usable_forecast_errors(self):
+        history = pd.DataFrame([
+            dict(kind="forecast", model_version=1 if i < 12 else 2, horizon=24, metric="temperature_c",
+                 value=4., target_utc=hour, payload='{"validation_rmse": 4}' if i < 12 else '{}')
+            for i, hour in enumerate(self.hours[-24:])
+        ])
+        checks = check_drift(self.data, history, 2, self.reference)
+        check = next(c for c in checks if c["metric"] == "temperature_c" and c["drift_type"] == "model")
+        self.assertEqual(check["n"], 24)
+        self.assertAlmostEqual(check["threshold"], 1.5 * np.sqrt(10.))
+        self.assertEqual(check["status"], "ok")
+
+    def test_replay_excludes_unknown_labels_and_undefined_rates(self):
+        actual = self.data.observed.iloc[:4].copy()
+        actual["uv_index"] = [float("nan"), 3., 3., 1.]
+        predicted = actual.copy()
+        predicted["uv_index"] = [4., 3., 0., 3.]
+        scores = score_alerts(actual, predicted).set_index("rule")
+        self.assertEqual(scores.loc["uv", "hours"], 3)
+        self.assertEqual(scores.loc["uv", "precision"], 0.5)
+        self.assertEqual(scores.loc["uv", "recall"], 0.5)
+        self.assertTrue(pd.isna(scores.loc["wind", "recall"]))
 
     def test_feature_shift_and_training_cooldown(self):
         self.reference["features"]["temperature_c"] = [100.] * 100

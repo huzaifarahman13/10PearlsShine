@@ -50,14 +50,20 @@ RULES = (
 )
 
 
+def rule_hours(forecast: pd.DataFrame, rule: Rule) -> pd.Series:
+    """Return missing where the provider lacks any input for this rule."""
+    series = forecast[rule.metric].astype("Float64")
+    mask = series.le(rule.threshold) if rule.below else series.ge(rule.threshold)
+    if rule.code == "humidity":
+        temperature = forecast["temperature_c"].astype("Float64")
+        mask = (mask & temperature.ge(30)).mask(series.isna() | temperature.isna())
+    return mask
+
+
 def alerts_for(forecast: pd.DataFrame) -> list[dict]:
     alerts = []
     for rule in RULES:
-        series = forecast[rule.metric]
-        mask = series.le(rule.threshold) if rule.below else series.ge(rule.threshold)
-        if rule.code == "humidity":
-            mask &= forecast["temperature_c"].ge(30)
-        affected = series[mask]
+        affected = forecast.loc[rule_hours(forecast, rule), rule.metric]
         if affected.empty:
             continue
         peak = affected.idxmin() if rule.below else affected.idxmax()

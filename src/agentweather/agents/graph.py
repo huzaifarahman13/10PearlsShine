@@ -40,7 +40,8 @@ def _optional_writer(writer: Callable[[str], str], fallback: str, ledger: Ledger
         failure = type(exc).__name__
     record = {"agent": "weather_report", "prompt": prompt, "response": response,
               "latency_ms": round(1000 * (perf_counter() - started)),
-              "status": "failed" if failure else "ok", "error_type": failure}
+              "status": "failed" if failure else "ok", "error_type": failure,
+              "fallback": "template" if failure else None, "retries": 0}
     ledger.log("llm_call", str(ledger.written), record)
     if failure:
         ledger.log("failure", f"writer_{ledger.written}", record)
@@ -59,7 +60,7 @@ def build_graph(data: HourlyData, champion: Champion, history: pd.DataFrame, led
         if y.shape != (1, HORIZON, len(METRICS)) or not np.isfinite(y).all():
             raise ValueError("Incomplete forecast from the registered model.")
         frame = pd.DataFrame(y[0], index=targets, columns=list(METRICS))
-        ledger.forecasts(frame)
+        ledger.forecasts(frame, (champion.monitoring or {}).get("rmse_24h", {}))
         return {"forecast": frame}
 
     def alert_agent(state: State):
@@ -103,7 +104,8 @@ def build_graph(data: HourlyData, champion: Champion, history: pd.DataFrame, led
                 result = node(state)
             except Exception as exc:
                 ledger.log("failure", f"{name}_{ledger.written}",
-                           {"agent": name, "error_type": type(exc).__name__, "status": "failed"})
+                           {"agent": name, "error_type": type(exc).__name__, "status": "failed",
+                            "fallback": "retain_prior_state", "retries": 0})
                 raise
             decision = {"agent": name, "latency_ms": round(1000 * (perf_counter() - started)),
                         "status": "ok", "llm_calls": int(name == "weather_report" and

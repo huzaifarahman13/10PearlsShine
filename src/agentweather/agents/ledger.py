@@ -56,10 +56,14 @@ class Ledger:
             "written_at_ms": self.written,
         })
 
-    def forecasts(self, forecast: pd.DataFrame) -> None:
+    def forecasts(self, forecast: pd.DataFrame, rmse_24h: dict) -> None:
         for horizon, (_, row) in enumerate(forecast.iterrows(), 1):
             for metric, value in row.items():
-                self.log("forecast", f"{horizon}_{metric}", {}, metric=metric, horizon=horizon, value=value)
+                # A promotion can happen before an observation arrives for this target.
+                payload = {"status": "ok"}
+                if horizon == 24:
+                    payload["validation_rmse"] = rmse_24h.get(metric)
+                self.log("forecast", f"{horizon}_{metric}", payload, metric=metric, horizon=horizon, value=value)
 
     def save(self, store: HopsworksStore) -> None:
         job = store.write_frame(

@@ -1,6 +1,8 @@
 """Compare recent features and matured 24-hour forecasts with training references."""
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pandas as pd
 from scipy.stats import ks_2samp
@@ -22,29 +24,41 @@ def _distance(reference: np.ndarray, live: np.ndarray, metric: str) -> float:
     return max(ks(fn(np.deg2rad(reference)), fn(np.deg2rad(live))) for fn in (np.sin, np.cos))
 
 
-def _matured(history: pd.DataFrame, version: int, observed: pd.DataFrame) -> pd.DataFrame:
+def _matured(history, version, observed, reference):
+    """Pair each observed target with the issuing model's own expected error."""
+    estimates = pd.DataFrame(index=observed.index, columns=list(METRICS), dtype=float)
+    expected = estimates.copy()
     if history.empty:
-        return pd.DataFrame(index=observed.index, columns=list(METRICS), dtype=float)
+        return estimates, expected
     rows = history.loc[
-        history.kind.eq("forecast") & history.horizon.eq(24) & history.model_version.eq(version)
-        & history.target_utc.isin(observed.index)
+        history.kind.eq("forecast") & history.horizon.eq(24) & history.target_utc.isin(observed.index)
     ]
-    return rows.pivot(index="target_utc", columns="metric", values="value").reindex_like(observed)
+    for row in rows.sort_values("model_version").itertuples():
+        usual = json.loads(getattr(row, "payload", "{}")).get("validation_rmse")
+        if usual is None and row.model_version == version:
+            # Legacy rows don't contain a reference. Never assign another model's error to them.
+            usual = reference["rmse_24h"].get(row.metric)
+        if usual is not None:
+            estimates.at[row.target_utc, row.metric] = row.value
+            expected.at[row.target_utc, row.metric] = usual
+    return estimates, expected
 
 
 def check_drift(data: HourlyData, history: pd.DataFrame, version: int, reference: dict) -> list[dict]:
     observed = data.observed.tail(72)
-    estimates = _matured(history, version, observed)
+    estimates, expected = _matured(history, version, observed, reference)
     checks = []
     for metric in METRICS:
         live = data.features[metric].tail(72).dropna().to_numpy()
         training = np.asarray(reference["features"][metric])
         distance = _distance(training, live, metric) if min(len(training), len(live)) >= 48 else None
         checks.append(_check("data", metric, len(live), distance, DATA_THRESHOLD))
-        residuals = (estimates[metric] - observed[metric]).dropna().to_numpy()
+        errors = (estimates[metric] - observed[metric]).dropna()
+        residuals = errors.to_numpy()
         if metric == "wind_direction_deg":
             residuals = (residuals + 180) % 360 - 180
-        usual = reference["rmse_24h"].get(metric)
+        paired = expected.loc[errors.index, metric].to_numpy()
+        usual = float(np.sqrt(np.mean(paired ** 2))) if len(paired) else reference["rmse_24h"].get(metric)
         threshold = None if usual is None else ERROR_MULTIPLIER * usual
         rmse = float(np.sqrt(np.mean(residuals ** 2))) if len(residuals) >= 24 else None
         checks.append(_check("model", metric, len(residuals), rmse, threshold))
