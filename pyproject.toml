@@ -32,6 +32,7 @@ training = [
 agentweather-ingest = "agentweather.ingestion.pipeline:main"
 agentweather-eda = "agentweather.eda:main"
 agentweather-train = "agentweather.modeling.train:main"
+agentweather-agents = "agentweather.agents.run:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

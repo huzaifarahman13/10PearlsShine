@@ -1,4 +1,4 @@
-name: Hourly ingestion
+name: Hourly ingestion and agents
 
 on:
   schedule:
@@ -16,20 +16,19 @@ jobs:
   ingest:
     if: github.event_name == 'workflow_dispatch' || vars.AGENTWEATHER_HOURLY_ENABLED == 'true'
     runs-on: ubuntu-slim
-    timeout-minutes: 7
+    # Allow a cold-cache manual verification run more time than the hourly schedule.
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 10 || 7 }}
+    outputs:
+      retrain: ${{ steps.agents.outputs.retrain }}
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: pyproject.toml
-      - name: Install the ingestion dependencies
-        run: python -m pip install --disable-pip-version-check ".[feature-store]"
+      - uses: ./.github/actions/setup
       - name: Ingest completed Islamabad hours
         env:
           OPENWEATHER_API_KEY: ${{ secrets.OPENWEATHER_API_KEY }}
@@ -46,3 +45,18 @@ jobs:
               raise SystemExit("Missing GitHub Actions settings: " + ", ".join(missing))
           PY
           agentweather-ingest hourly
+      - name: Forecast, check hazards, report and monitor drift
+        id: agents
+        env:
+          HOPSWORKS_API_KEY: ${{ secrets.HOPSWORKS_API_KEY }}
+          HOPSWORKS_PROJECT_NAME: ${{ vars.HOPSWORKS_PROJECT_NAME }}
+          HOPSWORKS_HOST: ${{ vars.HOPSWORKS_HOST }}
+          AGENTWEATHER_TRAINING_ENABLED: ${{ vars.AGENTWEATHER_TRAINING_ENABLED }}
+        run: agentweather-agents
+
+  drift-training:
+    needs: ingest
+    if: needs.ingest.outputs.retrain == 'true' && vars.AGENTWEATHER_TRAINING_ENABLED == 'true'
+    uses: ./.github/workflows/training.yml
+    secrets:
+      HOPSWORKS_API_KEY: ${{ secrets.HOPSWORKS_API_KEY }}

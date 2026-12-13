@@ -30,6 +30,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+      - name: Check promotion, forecasting and agent rules
+        run: python -m unittest discover -s tests -v
       - name: Compare trained models to the current champion
         env:
           HOPSWORKS_API_KEY: ${{ secrets.HOPSWORKS_API_KEY }}
