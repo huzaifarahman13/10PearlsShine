@@ -4,6 +4,24 @@ An internship project for an automated weather and air-quality forecasting syste
 
 [Progress checklist](docs/CHECKLIST.md) · [Agent guide](docs/AGENTS.md) · [Alert accuracy](reports/AGENT_RESULTS.md)
 
+[Public Islamabad dashboard](https://huzaifarahman13.github.io/agentweather-islamabad/) · [Project report](reports/PROJECT_REPORT.md)
+
+## Dashboard
+
+Use the hour slider or select a point on the chart to explore all 24 hours. Switch between audience advisories in Agent activity. Insights shows model explanations, historical charts and pilot scores. Monitoring separates feature changes, forecast errors and failed calls.
+
+The public site shows the last published snapshot. Refreshing the browser reloads that snapshot. The private hourly job writes new forecasts to Hopsworks. To rebuild the dashboard from those records, use Python 3.12 from the project root with the local environment configured as below.
+
+    python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<3"
+    python -m pip install -e ".[feature-store,training,agents,eda]"
+    python -m agentweather.dashboard
+
+Open `dashboard/index.html` in a browser. To rebuild and publish using the dashboard repository owner's existing Git login, run the following command.
+
+    python -m agentweather.dashboard --publish
+
+Publication includes only the HTML, CSS, JavaScript, generated outlook and three EDA charts. The source repository remains private. The exporter loads the registered version that issued the forecast and checks that its predictions match before writing explanations.
+
 ## Portal requirements
 
 - Hourly weather and AQI collection, time alignment, documented missing-data handling, and storage of permitted raw observations and features in Hopsworks.
@@ -22,7 +40,7 @@ An internship project for an automated weather and air-quality forecasting syste
 - Hopsworks Free for the Feature Store and Model Registry, subject to its free quota.
 - statsmodels SARIMAX, scikit-learn Ridge, and CPU PyTorch LSTM for different model families.
 - LangGraph for the four-agent workflow. Alerts and reports use fixed rules and deterministic text without a hosted LLM.
-- SHAP or LIME for explanations; Streamlit Community Cloud for the dashboard; GitHub Actions for scheduled runs.
+- Grouped Shapley contributions for explanations, GitHub Pages for the interactive dashboard and GitHub Actions for scheduled runs.
 - Git and GitHub for version control. AQICN storage is deferred until its data-use terms are confirmed.
 
 Free services can have quotas, sleep after inactivity, and change their terms. This plan does not require a credit card or paid service. See [the zero-cost policy](docs/decisions/0004-zero-cost-service-policy.md) and [the source contract](docs/decisions/0005-initial-source-contract.md).
@@ -39,7 +57,7 @@ Free services can have quotas, sleep after inactivity, and change their terms. T
 - Hourly ingestion and forecasts at minute 17. One LangGraph runs Forecast, Alert, Weather Report and Drift nodes, with shared state and logs in Hopsworks.
 - Daily training at 06:43 PKT and extra training on drift. The previous champion competes with all three candidates and the baseline on the same week.
 - An experimental 24-hour outlook with 192 values per origin, three audiences for advisories and a dated Islamabad news bulletin.
-- Historical evaluation and monitoring tests. The public dashboard and model explanations are still in development.
+- Historical evaluation and monitoring tests. The public dashboard shows the latest manually published snapshot.
 
 ## Run ingestion locally
 

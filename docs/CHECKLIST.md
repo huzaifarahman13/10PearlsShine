@@ -18,7 +18,7 @@ Updated December 13, 2026. The submission deadline shown in the internship porta
 - [x] Train SARIMAX, Ridge and LSTM. Record RMSE, MAE and R² per field and horizon in the [benchmark](../reports/TRAINING_RESULTS.md).
 - [x] Register candidates and require a strict improvement over baseline and incumbent on the same validation window.
 - [x] Enable [daily training](TRAINING.md) at 06:43 PKT and verify a hosted run. The [first run](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49124625069) promoted SARIMAX v2. Drift-triggered training then promoted v3.
-- [ ] Add SHAP, LIME or equivalent explanations for the active model and check the explanations on representative hours.
+- [x] Add grouped Shapley explanations and verify reconstruction for all 192 values in the v3 snapshot.
 
 ## Agents and monitoring
 
@@ -32,8 +32,11 @@ Updated December 13, 2026. The submission deadline shown in the internship porta
 
 ## Dashboard and submission
 
-- [ ] Build the dashboard with all forecasts, bulletin, alerts and agent activity, EDA, explanations, both types of drift and call failures.
-- [ ] Deploy on a free host. Test public access without signing in, validate units, source credits and timestamp labels, and link the dashboard in the README.
-- [ ] Finish the report covering sources, imputation, modeling, issues, fixes, alert quality, drift and LLM behavior.
-- [ ] Rehearse a clean setup and check secrets, quotas and end-to-end results. Keep the repository private until final release.
+- [x] Build the dashboard with all forecasts, bulletin, alerts and agent activity, EDA, explanations, both types of drift and call failures.
+- [x] Deploy on a free host. Test public access without signing in, validate units, source credits and timestamp labels, and link the dashboard in the README.
+- [x] Finish the [project report](../reports/PROJECT_REPORT.md) covering sources, imputation, modeling, issues, fixes, alert quality, drift and LLM behavior.
+- [x] Rebuild the forecast snapshot from a fresh clone and isolated Python environment. Check public exports and tracked files for credential values.
+- [ ] Review remaining service quotas and repeat the release check before submission. Keep the source repository private until final release.
+- [ ] Confirm unattended hourly and daily starts in Actions history. The hosted manual and drift runs passed.
+- [ ] Review GitHub Pages as an alternative to the portal's Streamlit or Gradio listing. Refresh the public snapshot before the demo.
 - [ ] Make the finished repository accessible to evaluators, then submit only the GitHub repository URL.
