@@ -1,0 +1,29 @@
+# Architecture
+
+## Components
+
+- Source adapters for OpenWeather and AQICN retain raw responses and fetch status.
+- Feature pipeline normalizes schema, aligns UTC hourly records, fuses sources, imputes with quality flags, and engineers time/rolling features. Live ingestion and backfill use the same code.
+- Hopsworks stores raw/normalized/features, operational logs, and registered models.
+- Training uses chronological splits, required model families, a persistence baseline, and validation-gated promotion.
+- LangGraph runs forecast, alert, weather report, and drift nodes against shared state.
+- Streamlit reads stored forecasts, alerts, report, EDA/explanation artifacts, drift events, and failed-call records.
+- GitHub Actions schedules hourly ingestion and daily training; drift requests an additional run.
+
+## Scheduled flow
+
+Hourly Actions -> Weather and AQI APIs -> Normalize and align -> Features in Hopsworks -> Forecast node -> Forecast Ledger -> Alert node -> Weather report node.
+The Alert and Forecast nodes also pass current observations to the Drift node. When drift crosses a threshold, the Drift node requests extra training. A daily training job compares candidate models with the baseline, then registers and promotes only on validation improvement.
+
+## Resilience
+
+Record provider errors and retry with bounded backoff. Apply documented imputation and quality flags. Hazard decisions use fixed thresholds. LLM errors fall back to deterministic templates. Log unavailable models or feature data and retain the last usable forecast when appropriate.
+
+## Decisions to settle before implementation
+
+1. The portal requests 24-hour-shifted targets and forecasts over the next 24 hours. Confirm whether forecasts mean one point 24 hours ahead or 24 hourly points.
+2. Confirm city and coordinates/timezone.
+3. Confirm provider endpoints, account access, and quotas.
+4. Confirm units and required sub-values for precipitation and wind.
+5. Define authoritative hazard thresholds.
+6. Choose the primary validation metric and tie-breaker for model promotion.
