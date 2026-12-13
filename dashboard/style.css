@@ -3,7 +3,7 @@
 }
 body {
   margin: 0;
-  background: #f6f5fa;
+  background: linear-gradient(125deg, #e6e1f6, #f5eefa 48%, #ffe8dc) fixed;
   color: #272942;
   font:
     15px/1.55 "Segoe UI",
@@ -11,7 +11,7 @@ body {
     sans-serif;
   --accent: #6851af;
   --line: #e9e6f1;
-  --muted: #68697f;
+  --muted: #5e5e76;
 }
 button,
 select,
@@ -45,8 +45,9 @@ a {
   margin: auto;
 }
 header {
-  background: white;
-  border-bottom: 1px solid var(--line);
+  background: #ffffffce;
+  border-bottom: 1px solid #ffffffd9;
+  box-shadow: 0 4px 18px #5a3e8410;
 }
 .top,
 .row,
@@ -182,10 +183,27 @@ nav a.active,
 }
 .tile,
 .panel {
-  background: white;
-  border: 1px solid var(--line);
+  background: #ffffffce;
+  border: 1px solid #ffffffd9;
   border-radius: 20px;
-  box-shadow: 0 4px 14px #49306804;
+  box-shadow: 0 4px 18px #5a3e8410;
+}
+.tiles + .columns > .panel {
+  background: linear-gradient(155deg, #fff4ed, #f8f1ff);
+}
+.tile[data-i="1"] { --tint: #ef9261; }
+.tile[data-i="0"] { --tint: #2ba486; }
+.tile[data-i="2"] { --tint: #6493e5; }
+.tile[data-i="4"] { --tint: #41adbd; }
+.tile[data-i="5"] { --tint: #fcb437; }
+.tile[data-i="6"] { --tint: #8f6bc9; }
+.tiles .tile {
+  background: linear-gradient(
+    128deg,
+    color-mix(in srgb, var(--tint) 17%, white),
+    color-mix(in srgb, var(--tint) 5%, white)
+  );
+  border-color: color-mix(in srgb, var(--tint) 18%, white);
 }
 .tile {
   padding: 16px 15px;
@@ -193,13 +211,21 @@ nav a.active,
   min-width: 0;
   font-weight: 450;
 }
-.tile:hover,
-.tile[aria-pressed="true"] {
-  border-color: #a08ad8;
-  background: #fdfbff;
+.tiles .tile[aria-pressed="true"] {
+  border-color: #9378ce;
+  box-shadow: 0 0 0 1px #9378ce, 0 4px 18px #5a3e8410;
 }
-.tile[aria-pressed="true"] {
-  box-shadow: 0 0 0 1px #a08ad8;
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .tiles .tile {
+    transition: transform 160ms ease, box-shadow 160ms ease;
+  }
+  .tiles .tile:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 0 0 1px #a68bd8, 0 7px 18px #5a3e841c;
+  }
+  .tiles .tile:active {
+    transform: translateY(0);
+  }
 }
 .tile strong {
   font-size: 25px;
