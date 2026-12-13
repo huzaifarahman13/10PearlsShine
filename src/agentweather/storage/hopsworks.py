@@ -1,0 +1,106 @@
+"""Optional Hopsworks Feature Store connection and pandas writer."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+import pandas as pd
+
+from agentweather.config import Settings
+
+
+class FeatureStoreConfigurationError(RuntimeError):
+    """Raised when Hopsworks configuration or SDK is unavailable."""
+
+
+@dataclass
+class HopsworksStore:
+    """Small Python-engine wrapper; credentials are read from local env only."""
+
+    project: Any
+    feature_store: Any
+
+    @classmethod
+    def connect(cls, settings: Settings) -> "HopsworksStore":
+        if not settings.hopsworks_api_key or not settings.hopsworks_project_name:
+            raise FeatureStoreConfigurationError(
+                "Set HOPSWORKS_API_KEY and HOPSWORKS_PROJECT_NAME in .env."
+            )
+        try:
+            import hopsworks
+        except ImportError as exc:
+            raise FeatureStoreConfigurationError(
+                "Install the feature-store extra with: pip install -e .[feature-store]"
+            ) from exc
+
+        project = hopsworks.login(
+            host=settings.hopsworks_host,
+            project=settings.hopsworks_project_name,
+            api_key_value=settings.hopsworks_api_key,
+            engine="python",
+        )
+        return cls(project=project, feature_store=project.get_feature_store())
+
+    def write_frame(
+        self,
+        frame: pd.DataFrame,
+        *,
+        name: str,
+        primary_key: list[str],
+        event_time: str = "timestamp_utc",
+        description: str,
+        version: int = 1,
+        online_enabled: bool = False,
+    ) -> None:
+        """Create a versioned Hudi group and idempotently upsert a pandas frame."""
+        if frame.empty:
+            return
+        prepared = _prepare_frame(frame)
+        missing = set(primary_key).difference(prepared.columns)
+        if missing:
+            raise ValueError(f"Feature group key columns are missing: {sorted(missing)}")
+        if event_time not in prepared.columns:
+            raise ValueError(f"Event-time column {event_time!r} is missing.")
+
+        group = self.feature_store.get_or_create_feature_group(
+            name=name,
+            version=version,
+            description=description,
+            primary_key=primary_key,
+            event_time=event_time,
+            time_travel_format="HUDI",
+            online_enabled=online_enabled,
+        )
+        # Hudi supports upserts; wait=True makes scheduled jobs fail visibly if
+        # the remote write fails instead of exiting before the async job finishes.
+        group.insert(prepared, operation="upsert", wait=True)
+
+    def read_frame(self, *, name: str, version: int = 1) -> pd.DataFrame:
+        group = self.feature_store.get_feature_group(name=name, version=version)
+        return group.read()
+
+
+def _prepare_frame(frame: pd.DataFrame) -> pd.DataFrame:
+    """Convert pandas extension values to predictable Feature Store columns."""
+    result = frame.copy()
+    for column in result.columns:
+        series = result[column]
+        if isinstance(series.dtype, pd.DatetimeTZDtype):
+            result[column] = series.dt.tz_convert("UTC").dt.tz_localize(None)
+        elif pd.api.types.is_object_dtype(series.dtype):
+            non_null = series.dropna()
+            if not non_null.empty and all(isinstance(item, (dict, list)) for item in non_null):
+                result[column] = series.map(
+                    lambda value: str(value) if value is not None else None
+                )
+            elif not non_null.empty and all(
+                isinstance(item, (str, int, float, bool)) for item in non_null
+            ):
+                result[column] = series
+            else:
+                result[column] = series.map(
+                    lambda value: str(value) if value is not None else None
+                )
+        elif pd.api.types.is_float_dtype(series.dtype):
+            result[column] = series.replace([float("inf"), float("-inf")], float("nan"))
+    return result

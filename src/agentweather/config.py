@@ -17,6 +17,7 @@ class Settings:
     openweather_api_key: str | None
     hopsworks_api_key: str | None
     hopsworks_project_name: str | None
+    hopsworks_host: str | None
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -30,6 +31,7 @@ class Settings:
             openweather_api_key=os.getenv("OPENWEATHER_API_KEY") or None,
             hopsworks_api_key=os.getenv("HOPSWORKS_API_KEY") or None,
             hopsworks_project_name=os.getenv("HOPSWORKS_PROJECT_NAME") or None,
+            hopsworks_host=os.getenv("HOPSWORKS_HOST") or None,
         )
 
 

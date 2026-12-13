@@ -27,10 +27,11 @@ Free services can have quotas, sleep after inactivity, and change their terms. T
 
 ## Current implementation
 
-- Environment-backed configuration and HTTP provider helpers.
-- Open-Meteo geocoding, forecast, and archive adapters.
+- Environment-backed configuration and bounded, sanitized HTTP provider requests.
+- Open-Meteo geocoding, hourly forecast, and archive adapters.
 - OpenWeather air-pollution current, forecast, and history adapters.
 - UTC-hour normalization and source-specific outer alignment.
 - Conservative short-gap imputation and local calendar/rolling features.
+- Optional Hopsworks Feature Store adapter using versioned Hudi Feature Groups; install it with the feature-store extra.
 
-The Hopsworks writer, backfill orchestration, model training, agents, dashboard, and schedules are later milestones. Use the project plan to follow progress. Never commit credentials; copy .env.example to .env locally or use GitHub Actions secrets.
+The API adapters and transformations are ready to be composed by the scheduled ingestion command. Hopsworks writes require your free project name and API key. Historical orchestration, model training, registry promotion, agents, dashboard, and schedules are later milestones. Use the project plan to follow progress. Never commit credentials; copy .env.example to .env locally or use GitHub Actions secrets.
