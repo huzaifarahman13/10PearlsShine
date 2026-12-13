@@ -1,0 +1,210 @@
+"""Collect completed UTC hours and store provider readings and derived features."""
+from __future__ import annotations
+
+import argparse
+from collections.abc import Iterator
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+import pandas as pd
+
+from agentweather.config import Settings
+from agentweather.ingestion.features import add_rolling_features, add_time_features
+from agentweather.ingestion.fusion import align_hourly_sources
+from agentweather.ingestion.impute import fill_short_weather_gaps
+from agentweather.sources import open_meteo, openweather
+from agentweather.sources.http import ProviderError
+from agentweather.storage.hopsworks import FeatureStoreConfigurationError, HopsworksStore
+
+
+WEATHER_FIELDS = tuple(open_meteo.FIELD_MAP.values())
+AIR_FIELDS = (
+    "aqi_openweather_1_5", "pm2_5_ug_m3", "pm10_ug_m3", "co_ug_m3",
+    "no_ug_m3", "no2_ug_m3", "o3_ug_m3", "so2_ug_m3", "nh3_ug_m3",
+)
+LOOKBACK_HOURS = 26
+LIVE_WRITE_HOURS = 3
+BACKFILL_CHUNK_DAYS = 28
+HOUR = pd.Timedelta(hours=1)
+
+
+@dataclass(frozen=True)
+class Location:
+    id: str
+    latitude: float
+    longitude: float
+
+    @classmethod
+    def resolve(cls, settings: Settings) -> Location:
+        latitude, longitude = settings.latitude, settings.longitude
+        if latitude is None or longitude is None:
+            if latitude is not None or longitude is not None:
+                raise ValueError("Set both CITY_LAT and CITY_LON or leave both blank.")
+            latitude, longitude = open_meteo.resolve_city(
+                settings.city_name, settings.city_country_code
+            )
+        if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+            raise ValueError("City coordinates are outside the valid latitude/longitude range.")
+        slug = "_".join(settings.city_name.casefold().split())
+        return cls(f"{slug}_{settings.city_country_code.lower()}", latitude, longitude)
+
+
+@dataclass
+class Batch:
+    weather: pd.DataFrame
+    air: pd.DataFrame
+    features: pd.DataFrame
+
+    def write(self, store: HopsworksStore) -> None:
+        keys = ["location_id", "timestamp"]
+        for frame, name, primary_key, description in (
+            (self.weather, "agentweather_weather_raw", [*keys, "source"], "Provider weather records"),
+            (self.air, "agentweather_air_raw", [*keys, "source"], "Provider air pollution records"),
+            (self.features, "agentweather_hourly", keys, "Aligned hourly features"),
+        ):
+            store.write_frame(
+                frame, name=name, primary_key=primary_key, event_time="timestamp",
+                precombine_key="ingested_at", description=description,
+            )
+
+
+def collect(
+    settings: Settings,
+    location: Location,
+    start: pd.Timestamp,
+    end: pd.Timestamp,
+    *,
+    historical: bool,
+) -> Batch:
+    """Build [start, end) with an extra lookback for rolling features."""
+    if not settings.openweather_api_key:
+        raise ValueError("Set OPENWEATHER_API_KEY in the local .env.")
+    read_start = start - LOOKBACK_HOURS * HOUR
+    weather_args = (location.latitude, location.longitude)
+    try:
+        if historical:
+            weather_payload = open_meteo.fetch_weather_history(
+                *weather_args, read_start.date().isoformat(), (end - HOUR).date().isoformat()
+            )
+            weather_source = "open_meteo_historical_forecast"
+        else:
+            past_hours = int((end - read_start) / HOUR) + 1
+            weather_payload = open_meteo.fetch_hourly_forecast(
+                *weather_args, forecast_hours=1, past_hours=past_hours
+            )
+            weather_source = "open_meteo_forecast"
+        weather_records = open_meteo.hourly_records(
+            weather_payload, location_id=location.id, source=weather_source,
+        )
+    except ProviderError as exc:
+        raise ProviderError(f"Open-Meteo: {exc}") from None
+
+    try:
+        air_payload = openweather.fetch_history(
+            *weather_args, settings.openweather_api_key,
+            read_start.to_pydatetime(), (end - pd.Timedelta(seconds=1)).to_pydatetime(),
+        )
+        air_records = openweather.hourly_records(air_payload, location_id=location.id)
+    except ProviderError as exc:
+        raise ProviderError(f"OpenWeather air pollution: {exc}") from None
+
+    weather = _source_frame(weather_records, WEATHER_FIELDS, read_start, end, "Open-Meteo")
+    air = _source_frame(air_records, AIR_FIELDS, read_start, end, "OpenWeather air pollution")
+    fused = align_hourly_sources(
+        weather.drop(columns=["reported_at"]).to_dict("records"),
+        air.drop(columns=["reported_at"]).to_dict("records"),
+    )
+    grid = pd.date_range(read_start, end, freq="h", inclusive="left", name="timestamp")
+    fused = fused.set_index("timestamp").reindex(grid).reset_index()
+    fused["location_id"] = location.id
+    for field in (*WEATHER_FIELDS, *AIR_FIELDS):
+        fused[field] = pd.to_numeric(fused[field], errors="coerce").astype("float64")
+    for field in ("weather_fetched_at", "air_fetched_at"):
+        fused[field] = pd.to_datetime(fused[field], utc=True)
+    for field in ("weather_source", "air_source"):
+        fused[field] = fused[field].astype(object).where(fused[field].notna(), None)
+
+    features = add_rolling_features(
+        add_time_features(fill_short_weather_gaps(fused), timezone=settings.city_timezone)
+    )
+    finished = pd.Timestamp.now(tz="UTC")
+    for frame in (weather, air, features):
+        frame["latitude"] = location.latitude
+        frame["longitude"] = location.longitude
+        frame["ingested_at"] = finished
+    return Batch(*(_window(frame, start, end) for frame in (weather, air, features)))
+
+
+def _source_frame(
+    records: list[dict],
+    fields: tuple[str, ...],
+    start: pd.Timestamp,
+    end: pd.Timestamp,
+    provider: str,
+) -> pd.DataFrame:
+    if not records:
+        raise ProviderError(f"{provider} returned no hourly records.")
+    frame = pd.DataFrame.from_records(records)
+    frame["reported_at"] = pd.to_datetime(frame["timestamp"], utc=True)
+    frame["timestamp"] = frame["reported_at"].dt.floor("h")
+    frame["fetched_at"] = pd.to_datetime(frame["fetched_at"], utc=True)
+    for field in fields:
+        frame[field] = pd.to_numeric(frame[field], errors="coerce").astype("float64")
+    frame = _window(frame, start, end)
+    if frame.empty:
+        raise ProviderError(f"{provider} returned no hourly records in the requested window.")
+    return frame
+
+
+def _window(frame: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
+    return frame.loc[frame["timestamp"].ge(start) & frame["timestamp"].lt(end)].copy()
+
+
+def _backfill_windows(start: date, end: date) -> Iterator[tuple[pd.Timestamp, pd.Timestamp]]:
+    """Convert inclusive UTC date arguments to half-open chunks."""
+    stop = end + timedelta(days=1)
+    while start < stop:
+        next_start = min(start + timedelta(days=BACKFILL_CHUNK_DAYS), stop)
+        yield pd.Timestamp(start, tz="UTC"), pd.Timestamp(next_start, tz="UTC")
+        start = next_start
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dry-run", action="store_true", help="Fetch data and build features without writing.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("hourly", help="Refresh the last three completed UTC hours.")
+    history = commands.add_parser("backfill", help="Ingest a range of completed UTC dates.")
+    history.add_argument("--start", required=True, type=date.fromisoformat)
+    history.add_argument("--end", required=True, type=date.fromisoformat)
+    args = parser.parse_args()
+
+    now_hour = pd.Timestamp.now(tz="UTC").floor("h")
+    if args.command == "backfill":
+        if args.start > args.end or args.end >= now_hour.date():
+            parser.error("Use an ordered range ending before today's UTC date.")
+        windows = _backfill_windows(args.start, args.end)
+    else:
+        windows = iter([(now_hour - LIVE_WRITE_HOURS * HOUR, now_hour)])
+
+    try:
+        settings = Settings.from_env()
+        location = Location.resolve(settings)
+        store = None
+        for start, end in windows:
+            batch = collect(settings, location, start, end, historical=args.command == "backfill")
+            if not args.dry_run:
+                if store is None:
+                    store = HopsworksStore.connect(settings)
+                batch.write(store)
+            print(
+                f"{start.isoformat()} to {end.isoformat()} (end excluded): "
+                f"{len(batch.weather)} weather, {len(batch.air)} air, "
+                f"{len(batch.features)} feature rows {'prepared' if args.dry_run else 'written'}."
+            )
+    except (ProviderError, FeatureStoreConfigurationError, ValueError) as exc:
+        parser.exit(1, f"Ingestion failed: {exc}\n")
+
+
+if __name__ == "__main__":
+    main()

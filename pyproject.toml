@@ -11,12 +11,16 @@ dependencies = [
   "pandas>=2.2,<3",
   "requests>=2.32,<3",
   "python-dotenv>=1.0,<2",
+  "tzdata>=2024.1",
 ]
 
 [project.optional-dependencies]
 feature-store = [
-  "hopsworks>=4.2,<6",
+  "hopsworks[python]>=5.2,<5.3",
 ]
+
+[project.scripts]
+agentweather-ingest = "agentweather.ingestion.pipeline:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

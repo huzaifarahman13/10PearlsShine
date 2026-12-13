@@ -9,7 +9,7 @@ from agentweather.sources.http import get_json
 
 GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
-ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
+ARCHIVE_URL = "https://historical-forecast-api.open-meteo.com/v1/forecast"
 
 HOURLY_FIELDS = (
     "temperature_2m",
@@ -48,8 +48,10 @@ def resolve_city(city: str, country_code: str = "PK") -> tuple[float, float]:
         raise ValueError(f"No geocoding result found for {city}, {country_code}.")
     match = next(
         (item for item in results if item.get("country_code", "").upper() == country_code.upper()),
-        results[0],
+        None,
     )
+    if match is None:
+        raise ValueError(f"No geocoding result found in {country_code} for {city}.")
     return float(match["latitude"]), float(match["longitude"])
 
 

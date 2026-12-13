@@ -62,6 +62,7 @@ def hourly_records(
                 "pm2_5_ug_m3": components.get("pm2_5"),
                 "pm10_ug_m3": components.get("pm10"),
                 "co_ug_m3": components.get("co"),
+                "no_ug_m3": components.get("no"),
                 "no2_ug_m3": components.get("no2"),
                 "o3_ug_m3": components.get("o3"),
                 "so2_ug_m3": components.get("so2"),

@@ -38,6 +38,7 @@ class HopsworksStore:
             project=settings.hopsworks_project_name,
             api_key_value=settings.hopsworks_api_key,
             engine="python",
+            hostname_verification=True,
         )
         return cls(project=project, feature_store=project.get_feature_store())
 
@@ -51,6 +52,7 @@ class HopsworksStore:
         description: str,
         version: int = 1,
         online_enabled: bool = False,
+        precombine_key: str | None = None,
     ) -> None:
         """Create a versioned Hudi group and idempotently upsert a pandas frame."""
         if frame.empty:
@@ -61,6 +63,12 @@ class HopsworksStore:
             raise ValueError(f"Feature group key columns are missing: {sorted(missing)}")
         if event_time not in prepared.columns:
             raise ValueError(f"Event-time column {event_time!r} is missing.")
+        if prepared[primary_key + [event_time]].isna().any().any():
+            raise ValueError("Feature group keys and event times must be present.")
+        if prepared.duplicated(primary_key).any():
+            raise ValueError("Feature group primary keys must be unique within a batch.")
+        if precombine_key and precombine_key not in prepared.columns:
+            raise ValueError(f"Precombine column {precombine_key!r} is missing.")
 
         group = self.feature_store.get_or_create_feature_group(
             name=name,
@@ -69,6 +77,8 @@ class HopsworksStore:
             primary_key=primary_key,
             event_time=event_time,
             time_travel_format="HUDI",
+            hudi_precombine_key=precombine_key,
+            statistics_config=False,
             online_enabled=online_enabled,
         )
         # Hudi supports upserts; wait=True makes scheduled jobs fail visibly if

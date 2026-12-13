@@ -26,21 +26,23 @@ def get_json(
                 params=params,
                 timeout=timeout_seconds,
                 headers={"User-Agent": "10PearlsShine-AgentWeather/0.1"},
+                allow_redirects=False,
             )
-            if response.status_code == 429 or response.status_code >= 500:
-                last_error = f"provider returned HTTP {response.status_code}"
-                if attempt + 1 < attempts:
-                    time.sleep(min(2**attempt, 8))
-                    continue
-            response.raise_for_status()
-            payload = response.json()
-            if not isinstance(payload, dict):
-                raise ProviderError("Provider returned an unexpected JSON shape.")
-            return payload
         except requests.RequestException as exc:
             last_error = f"network request failed ({type(exc).__name__})"
-            if attempt + 1 < attempts:
-                time.sleep(min(2**attempt, 8))
-        except ValueError as exc:
-            raise ProviderError("Provider returned invalid JSON.") from exc
+        else:
+            code = response.status_code
+            if 200 <= code < 300:
+                try:
+                    payload = response.json()
+                except ValueError:
+                    raise ProviderError("Provider returned invalid JSON.") from None
+                if not isinstance(payload, dict):
+                    raise ProviderError("Provider returned an unexpected JSON shape.")
+                return payload
+            last_error = f"provider returned HTTP {code}"
+            if code != 429 and code < 500:
+                raise ProviderError(last_error)
+        if attempt + 1 < attempts:
+            time.sleep(min(2**attempt, 8))
     raise ProviderError(last_error)

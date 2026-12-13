@@ -11,7 +11,7 @@ An internship project for an automated weather and air-quality forecasting syste
 - Four-node LangGraph workflow: forecast, alert, weather report, and drift. Save forecasts and logs in Hopsworks.
 - GitHub Actions for hourly ingestion and daily training; drift can trigger additional training.
 - Dashboard with forecasts, report, alerts, agent activity, EDA, explanations, drift, and failed agent calls.
-- Submission: repository URL, dashboard URL, and project report.
+- Submit the GitHub repository URL. Include the deployed dashboard URL and project report in the repository.
 
 ## Stack and why
 
@@ -31,7 +31,17 @@ Free services can have quotas, sleep after inactivity, and change their terms. T
 - Open-Meteo geocoding, hourly forecast, and archive adapters.
 - OpenWeather air-pollution current, forecast, and history adapters.
 - UTC-hour normalization and source-specific outer alignment.
-- Conservative short-gap imputation and local calendar/rolling features.
-- Optional Hopsworks Feature Store adapter using versioned Hudi Feature Groups; install it with the feature-store extra.
+- Short gap handling using past values and local calendar and rolling features.
+- One ingestion command for recent completed hours and historical date ranges.
+- Versioned Hopsworks groups for raw weather records, raw air pollution records, and aligned features.
 
-The API adapters and transformations are ready to be composed by the scheduled ingestion command. Hopsworks writes require your free project name and API key. Historical orchestration, model training, registry promotion, agents, dashboard, and schedules are later milestones. Use the project plan to follow progress. Never commit credentials; copy .env.example to .env locally or use GitHub Actions secrets.
+## Run ingestion locally
+
+Use Python 3.12. Create a virtual environment and run the commands below from the repository root. Copy the blank .env.example template to .env and fill in the OpenWeather key, Hopsworks API key, project name, and host. The local .env is ignored by Git.
+
+    pip install -e ".[feature-store]"
+    agentweather-ingest --dry-run hourly
+    agentweather-ingest hourly
+    agentweather-ingest --dry-run backfill --start 2026-10-01 --end 2026-10-07
+
+Backfill dates are inclusive UTC dates. Remove the dry-run option to store a batch in Hopsworks. Both commands process completed hours and use the same feature functions. Model training, agents, the dashboard, and GitHub Actions schedules are planned in [the project plan](docs/PROJECT_PLAN.md).
