@@ -19,9 +19,9 @@ These are six portal headline categories with separate sub-values for precipitat
 
 ## Labels and forecasts
 
-For the 24-hour target, features at time t are paired with observations at t plus 24 hours. The newest 24 hours have no labels and are for inference. Store target_time explicitly and prevent leakage.
+For each feature row at time t, the target is a 24-value hourly vector for t+1 through t+24, stored with an explicit target_time and horizon. The +24 target satisfies the portal's 24-hour shift requirement. Rows without the complete future window are excluded from training; the newest 24 hours are inference-only. Prevent leakage at every horizon.
 
-The output shape remains open: a single 24-hour-ahead point versus 24 hourly steps for the upcoming day. Decide before model implementation.
+The seasonal-naive baseline for a target at time T is the observed value at T-24 hours. Record metrics separately by target and horizon.
 
 ## Required logs
 

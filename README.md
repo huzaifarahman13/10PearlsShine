@@ -5,7 +5,7 @@ An internship project for an automated weather and air-quality forecasting syste
 ## Portal requirements
 
 - Hourly weather and AQI collection, time alignment, documented missing-data handling, and storage of raw observations and features in Hopsworks.
-- Historical backfill and targets shifted 24 hours ahead.
+- Historical backfill and 24 hourly forecast horizons (the +24 target preserves the required 24-hour shift).
 - Statistical, classical ML, and deep learning models compared with a 24-hour persistence baseline using a time-based split, RMSE, MAE, and R².
 - Model Registry promotion only when validation performance improves.
 - Four-node LangGraph workflow: forecast, alert, weather report, and drift. Save forecasts and logs in Hopsworks.
