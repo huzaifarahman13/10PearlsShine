@@ -14,7 +14,9 @@ from agentweather.ingestion.fusion import align_hourly_sources
 from agentweather.ingestion.impute import fill_short_weather_gaps
 from agentweather.sources import open_meteo, openweather
 from agentweather.sources.http import ProviderError
-from agentweather.storage.hopsworks import FeatureStoreConfigurationError, HopsworksStore
+from agentweather.storage.hopsworks import (
+    INGESTION_GROUP_VERSION, FeatureStoreConfigurationError, HopsworksStore,
+)
 
 
 WEATHER_FIELDS = tuple(open_meteo.FIELD_MAP.values())
@@ -58,15 +60,22 @@ class Batch:
 
     def write(self, store: HopsworksStore) -> None:
         keys = ["location_id", "timestamp"]
+        jobs = {}
         for frame, name, primary_key, description in (
             (self.weather, "agentweather_weather_raw", [*keys, "source"], "Provider weather records"),
             (self.air, "agentweather_air_raw", [*keys, "source"], "Provider air pollution records"),
             (self.features, "agentweather_hourly", keys, "Aligned hourly features"),
         ):
-            store.write_frame(
-                frame, name=name, primary_key=primary_key, event_time="timestamp",
-                precombine_key="ingested_at", description=description,
+            if frame.empty:
+                continue
+            ingested = pd.to_datetime(frame["ingested_at"], utc=True)
+            epoch_ms = ingested.astype("datetime64[ns, UTC]").astype("int64") // 1_000_000
+            jobs[name] = store.write_frame(
+                frame.assign(ingested_at_ms=epoch_ms), name=name, primary_key=primary_key,
+                event_time="timestamp", precombine_key="ingested_at_ms",
+                description=description, version=INGESTION_GROUP_VERSION, wait=False,
             )
+        store.wait_for_writes(jobs)
 
 
 def collect(

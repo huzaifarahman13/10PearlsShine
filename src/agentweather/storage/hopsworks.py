@@ -3,11 +3,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from tempfile import TemporaryDirectory
+from time import monotonic, sleep
 from typing import Any
 
 import pandas as pd
 
 from agentweather.config import Settings
+
+
+INGESTION_GROUP_VERSION = 2
 
 
 class FeatureStoreConfigurationError(RuntimeError):
@@ -64,7 +68,8 @@ class HopsworksStore:
         version: int = 1,
         online_enabled: bool = False,
         precombine_key: str | None = None,
-    ) -> None:
+        wait: bool = True,
+    ) -> Any:
         """Create a versioned Hudi group and idempotently upsert a pandas frame."""
         if frame.empty:
             return
@@ -92,9 +97,28 @@ class HopsworksStore:
             statistics_config=False,
             online_enabled=online_enabled,
         )
-        # Hudi supports upserts; wait=True makes scheduled jobs fail visibly if
-        # the remote write fails instead of exiting before the async job finishes.
-        group.insert(prepared, operation="upsert", wait=True)
+        job, _ = group.insert(prepared, operation="upsert", wait=wait)
+        return job
+
+    @staticmethod
+    def wait_for_writes(jobs: dict[str, Any], timeout_seconds: int = 300) -> None:
+        """Check each submitted Hudi materialization job before returning."""
+        pending = jobs.copy()
+        deadline = monotonic() + timeout_seconds
+        while pending:
+            for name, job in list(pending.items()):
+                if job is None:
+                    raise RuntimeError(f"Hopsworks did not return a write job for {name}.")
+                status = job.get_final_state()
+                if status == "SUCCEEDED":
+                    print(f"Hopsworks stored {name}.", flush=True)
+                    del pending[name]
+                elif status not in {"UNDEFINED", None}:
+                    raise RuntimeError(f"Hopsworks write failed for {name}: {status}.")
+            if pending:
+                if monotonic() >= deadline:
+                    raise TimeoutError("Waiting for Hopsworks writes: " + ", ".join(pending))
+                sleep(5)
 
     def read_frame(self, *, name: str, version: int = 1) -> pd.DataFrame:
         group = self.feature_store.get_feature_group(name=name, version=version)

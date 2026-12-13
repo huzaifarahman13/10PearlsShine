@@ -38,6 +38,8 @@ The feature pipeline carries temperature, humidity, UV, and wind speed forward f
 
 ## Storage
 
+The active ingestion groups use version 2. Version 1 remains as a copy of the original historical load. Version 2 orders corrections to the same key by the integer ingested_at_ms field. This avoids the Hudi update error when comparing timestamp types.
+
 - agentweather_weather_raw and agentweather_air_raw store the provider values before imputation, keyed by location, UTC hour, and source. Each record includes the original reported timestamp and fetch time.
 - agentweather_hourly stores the aligned feature rows, keyed by location and UTC hour. Repeating a batch upserts the same keys. Hourly ingestion refreshes the last three completed UTC hours and uses the earlier 26 hours for feature context. Historical ingestion uses the same transformations.
 - Provider forecasts for future hours are excluded from these groups. Open-Meteo recent and archived values are model estimates, which the report should distinguish from station observations.
