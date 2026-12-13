@@ -29,9 +29,11 @@ class Champion:
             raise ValueError("The incumbent trained on part of this holdout. Use a later window.")
 
 
-def load_champion(store: HopsworksStore) -> Champion | None:
+def load_champion(store: HopsworksStore, version: int | None = None) -> Champion | None:
     registry = store.project.get_model_registry()
     versions = registry.get_models("agentweather_champion")
+    if version is not None:
+        versions = [m for m in versions if int(m.version) == version]
     if not versions:
         return None
     chosen = max(versions, key=lambda item: item.version)

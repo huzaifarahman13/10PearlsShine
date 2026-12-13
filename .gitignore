@@ -15,6 +15,8 @@ venv/
 data/
 artifacts/
 reports/generated/
+dashboard/outlook.js
+dashboard/*.png
 .streamlit/secrets.toml
 .vscode/
 .idea/
