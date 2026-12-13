@@ -2,6 +2,8 @@
 
 An internship project for an automated weather and air-quality forecasting system for Islamabad, Pakistan.
 
+[Progress checklist](docs/CHECKLIST.md) · [Agent guide](docs/AGENTS.md) · [Alert accuracy](reports/AGENT_RESULTS.md)
+
 ## Portal requirements
 
 - Hourly weather and AQI collection, time alignment, documented missing-data handling, and storage of permitted raw observations and features in Hopsworks.
@@ -18,8 +20,8 @@ An internship project for an automated weather and air-quality forecasting syste
 - Python with pandas/NumPy for time-series processing; scikit-learn for classical ML and metrics.
 - Open-Meteo for hourly weather and historical weather; OpenWeather Free Air Pollution API for AQI.
 - Hopsworks Free for the Feature Store and Model Registry, subject to its free quota.
-- statsmodels SARIMAX (or Prophet), scikit-learn Ridge/Random Forest, and PyTorch LSTM for different model families.
-- LangGraph for the four-agent workflow. Alerts and reports will use deterministic templates first, so the system does not depend on a paid or expiring LLM API.
+- statsmodels SARIMAX, scikit-learn Ridge, and CPU PyTorch LSTM for different model families.
+- LangGraph for the four-agent workflow. Alerts and reports use fixed rules and deterministic text without a hosted LLM.
 - SHAP or LIME for explanations; Streamlit Community Cloud for the dashboard; GitHub Actions for scheduled runs.
 - Git and GitHub for version control. AQICN storage is deferred until its data-use terms are confirmed.
 
@@ -34,6 +36,10 @@ Free services can have quotas, sleep after inactivity, and change their terms. T
 - Short gap handling using past values and local calendar and rolling features.
 - One ingestion command for recent completed hours and historical date ranges.
 - Versioned Hopsworks groups for raw weather records, raw air pollution records, and aligned features.
+- Hourly ingestion and forecasts at minute 17. One LangGraph runs Forecast, Alert, Weather Report and Drift nodes, with shared state and logs in Hopsworks.
+- Daily training at 06:43 PKT and extra training on drift. The previous champion competes with all three candidates and the baseline on the same week.
+- An experimental 24-hour outlook with 192 values per origin, three audiences for advisories and a dated Islamabad news bulletin.
+- Historical evaluation and monitoring tests. The public dashboard and model explanations are still in development.
 
 ## Run ingestion locally
 
@@ -48,7 +54,9 @@ Backfill dates are inclusive UTC dates. Remove the dry-run option to store a bat
 
 ## Automation and model evaluation
 
-- [Hourly GitHub Actions ingestion](docs/INGESTION_RUNBOOK.md)
+- [Hourly GitHub Actions ingestion, agents and free usage budget](docs/INGESTION_RUNBOOK.md)
+- [Local graph commands, thresholds, monitoring and logs](docs/AGENTS.md)
+- [Alert-quality replay and limitations](reports/AGENT_RESULTS.md)
 - [Islamabad exploratory data analysis](reports/EDA.md)
 - [Model training and validation](docs/TRAINING.md)
 - [Initial forecast benchmark](reports/TRAINING_RESULTS.md)

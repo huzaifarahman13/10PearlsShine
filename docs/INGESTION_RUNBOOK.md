@@ -1,11 +1,25 @@
-# Hourly GitHub Actions ingestion
+# Hourly GitHub Actions ingestion and agents
 
 The workflow runs at minute 17 of each hour, in UTC and Islamabad local time. GitHub may delay scheduled starts. Ingestion refreshes three completed hours to recover an occasional missed run. For longer gaps, use the local backfill command.
 
-The job checks out the private repository, installs Python dependencies, fetches Islamabad weather and air quality data, and waits for Hopsworks to store raw and derived rows. A concurrency group serializes workflow runs. GitHub stores the two API keys as repository secrets. The Hopsworks host and project name are repository variables.
+The job checks out the private repository, installs Python dependencies, fetches Islamabad weather and air quality data, and waits for Hopsworks to store raw and derived rows. The four [LangGraph agents](AGENTS.md) then run with the registered champion and commit their outputs to the Forecast Ledger. A concurrency group serializes hourly runs. GitHub stores the two API keys as repository secrets. The Hopsworks host and project name are repository variables.
 
 The schedule is controlled by the repository Actions variable AGENTWEATHER_HOURLY_ENABLED. Set it to true to enable scheduled jobs and false to pause them. The Actions page also offers a manual run. No generated data or models are uploaded as GitHub Actions artifacts.
 
-The job uses the one core ubuntu-slim runner with a seven minute timeout. At the published rate of $0.002/minute, 744 seven minute jobs use about $10.42 of the GitHub Free account's $12 included monthly compute allowance. Other workflows and manual runs draw from the same account balance. Verify there is no payment method or that a hard budget blocks overages before enabling a schedule.
+## Cost controls
+
+All jobs use the one-core ubuntu-slim runner. Scheduled ingestion plus agents has a seven-minute timeout. A manual run allows ten minutes for setup with an empty cache. Daily training and any extra drift training each have a ten-minute timeout. Drift training has a 24-hour cooldown. Both workflows reuse a cached CPU environment keyed by Python version, OS, architecture and package definitions. The cache is saved before credentials are supplied. An editable installation picks up changes to source files on checkout.
+
+| Monthly planning example | Minutes at the configured timeouts |
+| --- | ---: |
+| 744 hourly runs × 7 minutes | 5,208 |
+| 31 daily and 31 extra training runs × 10 minutes | 620 |
+| Total | 5,828 |
+
+At $0.002 per minute this models $11.66 of $12 included on GitHub Free. It is an estimate for a 31-day month. Manual runs, retries, other repositories, cache limits and platform overhead can affect remaining capacity. Without a valid payment method GitHub blocks usage after the account allowance runs out. Keep paid upgrades disabled. Hopsworks Free has [capped capacity](https://run.hopsworks.ai/). No paid runner, LLM or Hopsworks upgrade is required.
+
+## Troubleshooting
+
+Inspect the failing job step and the Actions summary. A successful ingestion can precede a failed agent run. Rerunning the job refreshes the same provider keys and skips a forecast already committed at that origin. For a missed date, use the ingestion backfill command in the README. Pause the hourly schedule or scheduled training using the corresponding Actions variable if provider capacity runs low. Manually triggered jobs still work when their schedules are paused.
 
 [GitHub runner billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions) · [GitHub scheduling notes](https://docs.github.com/en/actions/how-tos/troubleshoot-workflows#scheduled-workflow-delays)

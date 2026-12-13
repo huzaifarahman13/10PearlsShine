@@ -42,4 +42,5 @@ The active ingestion groups use version 2. Version 1 remains as a copy of the or
 
 - agentweather_weather_raw and agentweather_air_raw store the provider values before imputation, keyed by location, UTC hour, and source. Each record includes the original reported timestamp and fetch time.
 - agentweather_hourly stores the aligned feature rows, keyed by location and UTC hour. Repeating a batch upserts the same keys. Hourly ingestion refreshes the last three completed UTC hours and uses the earlier 26 hours for feature context. Historical ingestion uses the same transformations.
-- Provider forecasts for future hours are excluded from these groups. Open-Meteo recent and archived values are model estimates, which the report should distinguish from station observations.
+- agentweather_forecast_ledger version 1 stores predictions and graph decisions as separate record types. The field origin_utc is the last completed feature hour. The target_utc field equals origin_utc plus horizon hours, and written_at_ms records actual publication time. See the [ledger schema and monitoring guide](AGENTS.md).
+- Provider forecasts for future hours are excluded from the ingestion groups. Open-Meteo recent and archived values are model estimates, which the report should distinguish from station observations.

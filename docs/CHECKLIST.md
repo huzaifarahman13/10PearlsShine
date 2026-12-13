@@ -1,0 +1,39 @@
+# AgentWeather delivery checklist
+
+Updated December 13, 2026. The submission deadline shown in the internship portal is January 11, 2027 at 11:59 PM.
+
+## Data and storage
+
+- [x] Set up the private repository, ignored local credentials and Actions secrets.
+- [x] Collect hourly Islamabad weather, air quality and pollutants using Open-Meteo and OpenWeather.
+- [x] Align UTC timestamps, flag missing data, fill short gaps with past values and engineer local time, change and rolling features.
+- [x] Store raw records and derived features in Hopsworks and backfill four weeks with the same pipeline.
+- [x] Automate [hourly ingestion](INGESTION_RUNBOOK.md) at minute 17.
+- [ ] Confirm acceptance of OpenWeather AQI in place of retained AQICN records and review source terms and attribution for the public dashboard.
+
+## Analytics and models
+
+- [x] Complete [EDA](../reports/EDA.md) on each field and record missing values and seasonal patterns.
+- [x] Forecast +1 through +24 hours, exclude incomplete target windows, and evaluate against the same hour yesterday on a later week.
+- [x] Train SARIMAX, Ridge and LSTM. Record RMSE, MAE and R² per field and horizon in the [benchmark](../reports/TRAINING_RESULTS.md).
+- [x] Register candidates and require a strict improvement over baseline and incumbent on the same validation window.
+- [x] Enable [daily training](TRAINING.md) at 06:43 PKT and verify a hosted run. The [first run](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49124625069) promoted SARIMAX v2. Drift-triggered training then promoted v3.
+- [ ] Add SHAP, LIME or equivalent explanations for the active model and check the explanations on representative hours.
+
+## Agents and monitoring
+
+- [x] Connect [four LangGraph nodes](AGENTS.md) with saved state across runs.
+- [x] Write 192 numeric forecasts per origin and record each agent decision in the Hopsworks Forecast Ledger.
+- [x] Evaluate six hazard categories, produce guidance for three audiences and publish an Islamabad bulletin daily and on a new alert.
+- [x] Use deterministic text, test optional writer logging and simulate failed calls without spending on a hosted API.
+- [x] Check changes in live inputs and matured forecast errors, log team warnings in Actions and Hopsworks, and verify [automatic drift-triggered training](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49125446605).
+- [x] Replay +24h decisions and document [alert quality and gaps](../reports/AGENT_RESULTS.md).
+- [ ] Inspect the first real model-error results after at least 24 matched +24h forecasts per field. Review alert quality in weather conditions missing from the pilot.
+
+## Dashboard and submission
+
+- [ ] Build the dashboard with all forecasts, bulletin, alerts and agent activity, EDA, explanations, both types of drift and call failures.
+- [ ] Deploy on a free host. Test public access without signing in, validate units, source credits and timestamp labels, and link the dashboard in the README.
+- [ ] Finish the report covering sources, imputation, modeling, issues, fixes, alert quality, drift and LLM behavior.
+- [ ] Rehearse a clean setup and check secrets, quotas and end-to-end results. Keep the repository private until final release.
+- [ ] Make the finished repository accessible to evaluators, then submit only the GitHub repository URL.

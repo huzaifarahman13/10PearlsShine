@@ -19,11 +19,11 @@ The Alert and Forecast nodes also pass current observations to the Drift node. W
 
 Record provider errors and retry with bounded backoff. Apply documented imputation and quality flags. Hazard decisions use fixed thresholds. Reports and alert wording use deterministic templates, so no hosted LLM is required. Log unavailable models or feature data and retain the last usable forecast when appropriate.
 
-## Decisions to settle before implementation
+## Implementation decisions and open items
 
 1. Forecast shape is decided: produce 24 hourly points for the coming day. Train direct horizons from +1 to +24 hours; the +24 target preserves the portal requirement. Use the matching value from 24 hours earlier as the seasonal-naive baseline at every horizon.
-2. Location is Islamabad, Pakistan. Use Islamabad city-center coordinates as the initial point and Asia/Karachi as timezone; verify the exact provider geocoding and units during source setup.
-3. Confirm provider endpoints and current free quotas. Ask the internship mentor whether AQICN can be omitted or used without retaining its readings.
-4. Confirm units and required sub-values for precipitation and wind; preserve source attribution on the dashboard.
-5. Define authoritative hazard thresholds.
-6. Choose the primary validation metric and tie-breaker for model promotion.
+2. The current location is Islamabad, Pakistan, with Asia/Karachi local calendar features and UTC storage.
+3. The [free service policy](decisions/0004-zero-cost-service-policy.md) documents provider choices. Confirm whether the internship accepts OpenWeather AQI without retaining AQICN readings.
+4. The [data contract](DATA_CONTRACT.md) defines all eight numeric outputs. Preserve source attribution on the dashboard.
+5. [Screening rules](AGENTS.md) are provisional. Confirm local suitability before public deployment.
+6. [Training](TRAINING.md) ranks by mean per-field RMSE ratio to yesterday. The incumbent wins ties.
