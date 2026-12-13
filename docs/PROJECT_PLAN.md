@@ -14,7 +14,7 @@
 ## Milestones
 
 ### 0. Foundations
-Confirm location, coordinates/timezone, provider access, Hopsworks access, forecast horizon meaning, and hazard thresholds. Freeze the data contract and decisions before implementation.
+Use Islamabad, Pakistan, with Asia/Karachi timezone. Confirm provider access, Hopsworks access, and hazard thresholds. Verify the exact coordinates resolved by each provider, then freeze the data contract before implementation.
 
 ### 1. Data and features
 Implement API adapters, raw capture, unit/time normalization, hourly alignment, source fusion, documented imputation, engineered features, Hopsworks writes, and historical backfill. Make reruns idempotent.

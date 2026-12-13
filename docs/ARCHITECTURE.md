@@ -22,7 +22,7 @@ Record provider errors and retry with bounded backoff. Apply documented imputati
 ## Decisions to settle before implementation
 
 1. Forecast shape is decided: produce 24 hourly points for the coming day. Train direct horizons from +1 to +24 hours; the +24 target preserves the portal requirement. Use the matching value from 24 hours earlier as the seasonal-naive baseline at every horizon.
-2. Confirm city and coordinates/timezone.
+2. Location is Islamabad, Pakistan. Use Islamabad city-center coordinates as the initial point and Asia/Karachi as timezone; verify the exact provider geocoding and units during source setup.
 3. Confirm provider endpoints, account access, and quotas.
 4. Confirm units and required sub-values for precipitation and wind.
 5. Define authoritative hazard thresholds.

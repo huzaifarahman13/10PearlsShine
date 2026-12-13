@@ -1,6 +1,6 @@
 # 10PearlsShine — AgentWeather
 
-An internship project for an automated weather and air-quality forecasting system.
+An internship project for an automated weather and air-quality forecasting system for Islamabad, Pakistan.
 
 ## Portal requirements
 

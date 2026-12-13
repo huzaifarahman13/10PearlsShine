@@ -1,6 +1,6 @@
 # Data contract — initial proposal
 
-All timestamps are UTC and hourly. Keep source timestamp, fetch timestamp, source, city, coordinates, and quality flags.
+Target location: Islamabad, Pakistan; configured timezone: Asia/Karachi. All stored timestamps are UTC and hourly. Keep source timestamp, fetch timestamp, source, city, coordinates, and quality flags.
 
 ## Observation and feature fields
 
