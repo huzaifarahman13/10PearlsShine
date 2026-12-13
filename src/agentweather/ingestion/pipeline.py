@@ -25,6 +25,7 @@ AIR_FIELDS = (
 LOOKBACK_HOURS = 26
 LIVE_WRITE_HOURS = 3
 BACKFILL_CHUNK_DAYS = 28
+AIR_REQUEST_DAYS = 7
 HOUR = pd.Timedelta(hours=1)
 
 
@@ -100,11 +101,16 @@ def collect(
         raise ProviderError(f"Open-Meteo: {exc}") from None
 
     try:
-        air_payload = openweather.fetch_history(
-            *weather_args, settings.openweather_api_key,
-            read_start.to_pydatetime(), (end - pd.Timedelta(seconds=1)).to_pydatetime(),
-        )
-        air_records = openweather.hourly_records(air_payload, location_id=location.id)
+        air_records = []
+        cursor = read_start
+        while cursor < end:
+            request_end = min(cursor + pd.Timedelta(days=AIR_REQUEST_DAYS), end)
+            payload = openweather.fetch_history(
+                *weather_args, settings.openweather_api_key, cursor.to_pydatetime(),
+                (request_end - pd.Timedelta(seconds=1)).to_pydatetime(),
+            )
+            air_records.extend(openweather.hourly_records(payload, location_id=location.id))
+            cursor = request_end
     except ProviderError as exc:
         raise ProviderError(f"OpenWeather air pollution: {exc}") from None
 
