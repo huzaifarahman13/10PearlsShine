@@ -68,6 +68,22 @@ def load_hourly(
     return HourlyData(features=features, observed=observed)
 
 
+def latest_window(
+    store: HopsworksStore, settings: Settings, *, hours: int = 28 * 24,
+    now: pd.Timestamp | None = None,
+) -> HourlyData:
+    """End on a real, completed feature hour, never on the padded end of a UTC day."""
+    ceiling = (now if now is not None else pd.Timestamp.now(tz="UTC")).floor("h")
+    start = ceiling - pd.Timedelta(hours=hours + 3)
+    data = load_hourly(start.date(), ceiling.date(), settings=settings, store=store)
+    available = data.features.loc[data.features.index < ceiling, "hour_local"].dropna()
+    if available.empty or ceiling - available.index[-1] > pd.Timedelta(hours=3):
+        raise ValueError("No recent completed feature hour. Check the ingestion run.")
+    end = available.index[-1]
+    window = slice(end - pd.Timedelta(hours=hours - 1), end)
+    return HourlyData(data.features.loc[window], data.observed.loc[window])
+
+
 def _rows(store: HopsworksStore, name: str, location: str, hours: pd.DatetimeIndex) -> pd.DataFrame:
     rows = store.read_frame(name=name, version=INGESTION_GROUP_VERSION)
     rows = rows.loc[rows["location_id"].eq(location)].copy()

@@ -1,0 +1,57 @@
+name: Daily and drift training
+
+on:
+  schedule:
+    - cron: '43 1 * * *' # 06:43 in Islamabad
+  workflow_dispatch:
+  workflow_call:
+    secrets:
+      HOPSWORKS_API_KEY:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  train:
+    if: github.event_name == 'workflow_dispatch' || vars.AGENTWEATHER_TRAINING_ENABLED == 'true'
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    concurrency:
+      group: agentweather-training
+      cancel-in-progress: false
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Compare trained models to the current champion
+        env:
+          HOPSWORKS_API_KEY: ${{ secrets.HOPSWORKS_API_KEY }}
+          HOPSWORKS_PROJECT_NAME: ${{ vars.HOPSWORKS_PROJECT_NAME }}
+          HOPSWORKS_HOST: ${{ vars.HOPSWORKS_HOST }}
+        run: agentweather-train --rolling --register
+      - name: Summarize validation and promotion
+        run: |
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          from pathlib import Path
+          output = Path("reports/generated/training")
+          run = json.loads((output / "summary.json").read_text())
+          decision = json.loads((output / "registry.json").read_text())
+          print("### Islamabad validation")
+          print(run["validation_start_utc"], "through", run["validation_end_utc"])
+          print("\n| Model | RMSE relative to yesterday |\n| --- | ---: |")
+          for name, ratio in run["macro_rmse_ratio"].items():
+              print(f"| {name} | {ratio:.4f} |")
+          previous = decision["incumbent_rmse_ratio"]
+          if previous is not None:
+              print(f"| Incumbent | {previous:.4f} |")
+          print("\nChampion version", decision["champion_version"])
+          print(decision.get("reason", "Promoted the best candidate."))
+          PY
