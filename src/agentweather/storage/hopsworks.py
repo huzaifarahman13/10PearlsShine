@@ -1,7 +1,8 @@
 """Optional Hopsworks Feature Store connection and pandas writer."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from tempfile import TemporaryDirectory
 from typing import Any
 
 import pandas as pd
@@ -19,6 +20,7 @@ class HopsworksStore:
 
     project: Any
     feature_store: Any
+    _cert_dir: TemporaryDirectory[str] = field(repr=False)
 
     @classmethod
     def connect(cls, settings: Settings) -> "HopsworksStore":
@@ -33,14 +35,23 @@ class HopsworksStore:
                 "Install the feature-store extra with: pip install -e .[feature-store]"
             ) from exc
 
-        project = hopsworks.login(
-            host=settings.hopsworks_host,
-            project=settings.hopsworks_project_name,
-            api_key_value=settings.hopsworks_api_key,
-            engine="python",
-            hostname_verification=True,
-        )
-        return cls(project=project, feature_store=project.get_feature_store())
+        # SDK clients on the same machine share the default certificate path.
+        # Give each process its own files so concurrent reads and writes can finish.
+        cert_dir = TemporaryDirectory(prefix="agentweather-hopsworks-")
+        try:
+            project = hopsworks.login(
+                host=settings.hopsworks_host,
+                project=settings.hopsworks_project_name,
+                api_key_value=settings.hopsworks_api_key,
+                engine="python",
+                hostname_verification=True,
+                cert_folder=cert_dir.name,
+            )
+            feature_store = project.get_feature_store()
+        except Exception:
+            cert_dir.cleanup()
+            raise
+        return cls(project=project, feature_store=feature_store, _cert_dir=cert_dir)
 
     def write_frame(
         self,
