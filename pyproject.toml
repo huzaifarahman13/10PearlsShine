@@ -19,8 +19,18 @@ feature-store = [
   "hopsworks[python]>=5.2,<5.3",
 ]
 
+eda = ["matplotlib>=3.9,<4"]
+training = [
+  "scikit-learn>=1.6,<2",
+  "statsmodels>=0.14.4,<0.15",
+  "joblib>=1.4,<2",
+  "torch>=2.6,<3",
+]
+
 [project.scripts]
 agentweather-ingest = "agentweather.ingestion.pipeline:main"
+agentweather-eda = "agentweather.eda:main"
+agentweather-train = "agentweather.modeling.train:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

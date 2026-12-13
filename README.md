@@ -44,4 +44,12 @@ Use Python 3.12. Create a virtual environment and run the commands below from th
     agentweather-ingest hourly
     agentweather-ingest --dry-run backfill --start 2026-10-01 --end 2026-10-07
 
-Backfill dates are inclusive UTC dates. Remove the dry-run option to store a batch in Hopsworks. Both commands process completed hours and use the same feature functions. Model training, agents, the dashboard, and GitHub Actions schedules are planned in [the project plan](docs/PROJECT_PLAN.md).
+Backfill dates are inclusive UTC dates. Remove the dry-run option to store a batch in Hopsworks. Both commands process completed hours and use the same feature functions.
+
+## Automation and model evaluation
+
+- [Hourly GitHub Actions ingestion](docs/INGESTION_RUNBOOK.md)
+- [Islamabad exploratory data analysis](reports/EDA.md)
+- [Model training and validation](docs/TRAINING.md)
+- [Initial forecast benchmark](reports/TRAINING_RESULTS.md)
+- [Project plan](docs/PROJECT_PLAN.md)

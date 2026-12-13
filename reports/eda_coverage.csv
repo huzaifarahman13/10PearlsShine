@@ -1,0 +1,9 @@
+field,metric,unit,observed,missing,missing_pct,lag_24_pairs,mean,min,median,p95,max,zero_pct,lag_24_similarity
+aqi_openweather_1_5,AQI,1–5,576,96,14.2857,503,4.5156,2.0000,5.0000,5.0000,5.0000,0.0000,0.4198
+temperature_c,Temperature,°C,672,0,0.0000,648,15.1260,7.6000,15.0000,21.3000,23.2000,0.0000,0.9149
+precipitation_mm,Precipitation,mm,672,0,0.0000,648,0.0369,0.0000,0.0000,0.0000,4.4000,96.4286,-0.0150
+rain_probability_pct,Rain probability,%,672,0,0.0000,648,5.9271,0.0000,0.0000,50.0000,100.0000,83.4821,0.3198
+humidity_pct,Humidity,%,672,0,0.0000,648,58.2530,27.0000,58.0000,85.4500,97.0000,0.0000,0.6200
+uv_index,UV index,index,672,0,0.0000,648,0.8139,0.0000,0.0000,3.6500,4.2500,58.4821,0.9390
+wind_speed_kmh,Wind speed,km/h,672,0,0.0000,648,4.5070,0.2000,4.0500,9.8450,14.8000,0.0000,0.2708
+wind_direction_deg,Wind direction,°,672,0,0.0000,648,334.1907,,,,,,0.6268

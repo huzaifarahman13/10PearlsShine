@@ -1,0 +1,10 @@
+{
+  "candidate_versions": {
+    "lstm": 1,
+    "ridge": 1,
+    "sarimax": 1
+  },
+  "promoted": true,
+  "champion_version": 1,
+  "family": "sarimax"
+}

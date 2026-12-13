@@ -122,7 +122,7 @@ class HopsworksStore:
 
     def read_frame(self, *, name: str, version: int = 1) -> pd.DataFrame:
         group = self.feature_store.get_feature_group(name=name, version=version)
-        return group.read()
+        return group.read(read_options={"arrow_flight_config": {"timeout": 30}})
 
 
 def _prepare_frame(frame: pd.DataFrame) -> pd.DataFrame:
