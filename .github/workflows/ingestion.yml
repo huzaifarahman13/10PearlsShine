@@ -60,3 +60,4 @@ jobs:
     uses: ./.github/workflows/training.yml
     secrets:
       HOPSWORKS_API_KEY: ${{ secrets.HOPSWORKS_API_KEY }}
+      OPENWEATHER_API_KEY: ${{ secrets.OPENWEATHER_API_KEY }}

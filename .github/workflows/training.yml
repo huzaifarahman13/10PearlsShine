@@ -8,6 +8,8 @@ on:
     secrets:
       HOPSWORKS_API_KEY:
         required: true
+      OPENWEATHER_API_KEY:
+        required: true
 
 permissions:
   contents: read
@@ -32,6 +34,13 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Check promotion, forecasting and agent rules
         run: python -m unittest discover -s tests -v
+      - name: Refresh the latest Islamabad features
+        env:
+          OPENWEATHER_API_KEY: ${{ secrets.OPENWEATHER_API_KEY }}
+          HOPSWORKS_API_KEY: ${{ secrets.HOPSWORKS_API_KEY }}
+          HOPSWORKS_PROJECT_NAME: ${{ vars.HOPSWORKS_PROJECT_NAME }}
+          HOPSWORKS_HOST: ${{ vars.HOPSWORKS_HOST }}
+        run: agentweather-ingest hourly
       - name: Compare trained models to the current champion
         env:
           HOPSWORKS_API_KEY: ${{ secrets.HOPSWORKS_API_KEY }}
