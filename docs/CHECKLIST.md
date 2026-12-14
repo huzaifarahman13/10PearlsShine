@@ -40,6 +40,6 @@ Updated December 14, 2026. The submission deadline shown in the internship porta
 - [x] Confirm an [unattended hourly run](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49216944472) succeeded. The [manual training run after the freshness fix](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49338363024) also passed.
 - [ ] Confirm the first successful scheduled training run after the freshness fix.
 - [x] Add the public dashboard export and publish steps to the hourly workflow.
-- [ ] Configure `DASHBOARD_PUBLISH_TOKEN` and confirm a forecast reaches the public URL via GitHub Actions.
+- [x] Configure `DASHBOARD_PUBLISH_TOKEN` and confirm the 14 Dec 21:00 PKT origin reached the public site through [hourly run #7](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49345725962) and [Pages commit `01d5971`](https://github.com/huzaifarahman13/agentweather-islamabad/commit/01d5971).
 - [ ] Review GitHub Pages as an alternative to the portal's Streamlit or Gradio listing. Refresh the public snapshot before the demo.
 - [ ] Make the finished repository accessible to evaluators, then submit only the GitHub repository URL.
