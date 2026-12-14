@@ -10,7 +10,7 @@ An internship project for an automated weather and air-quality forecasting syste
 
 Use the hour slider or select a point on the chart to explore all 24 hours. Switch between audience advisories in Agent activity. Insights shows model explanations, historical charts and pilot scores. Monitoring separates feature changes, forecast errors and failed calls.
 
-The public site shows the last published snapshot. Refreshing the browser reloads that snapshot. The private hourly job writes new forecasts to Hopsworks. To rebuild the dashboard from those records, use Python 3.12 from the project root with the local environment configured as below.
+The public site shows the last published snapshot. The hourly workflow writes to Hopsworks and publishes the snapshot when its [dashboard credential](docs/INGESTION_RUNBOOK.md#dashboard-publishing) is configured. To rebuild the dashboard locally, use Python 3.12 from the project root with the environment configured as below.
 
     python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<3"
     python -m pip install -e ".[feature-store,training,agents,eda]"
@@ -19,6 +19,8 @@ The public site shows the last published snapshot. Refreshing the browser reload
 Open `dashboard/index.html` in a browser. To rebuild and publish using the dashboard repository owner's existing Git login, run the following command.
 
     python -m agentweather.dashboard --publish
+
+On Windows, use `.\.venv\Scripts\python.exe -m agentweather.dashboard --publish` from the project root to run it without activating the virtual environment.
 
 Publication includes only the HTML, CSS, JavaScript, generated outlook and three EDA charts. The source repository remains private. The exporter loads the registered version that issued the forecast and checks that its predictions match before writing explanations.
 
@@ -57,7 +59,7 @@ Free services can have quotas, sleep after inactivity, and change their terms. T
 - Hourly ingestion and forecasts at minute 17. One LangGraph runs Forecast, Alert, Weather Report and Drift nodes, with shared state and logs in Hopsworks.
 - Daily training at 06:43 PKT and extra training on drift. The previous champion competes with all three candidates and the baseline on the same week.
 - An experimental 24-hour outlook with 192 values per origin, three audiences for advisories and a dated Islamabad news bulletin.
-- Historical evaluation and monitoring tests. The public dashboard shows the latest manually published snapshot.
+- Historical evaluation, monitoring tests and an optional dashboard publish step in the hourly job.
 
 ## Run ingestion locally
 

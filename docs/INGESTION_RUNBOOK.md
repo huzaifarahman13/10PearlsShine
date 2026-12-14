@@ -6,6 +6,16 @@ The job checks out the private repository, installs Python dependencies, fetches
 
 The schedule is controlled by the repository Actions variable AGENTWEATHER_HOURLY_ENABLED. Set it to true to enable scheduled jobs and false to pause them. The Actions page also offers a manual run. No generated data or models are uploaded as GitHub Actions artifacts.
 
+## Dashboard publishing
+
+The hourly workflow on `main` can build the seven public dashboard files from the completed Forecast Ledger and push them to the separate `agentweather-islamabad` repository. The existing GitHub Pages build serves that repository's `main` branch. The export uses the Hopsworks secret, and the separate publish step uses the dashboard credential.
+
+1. Create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new) for resource owner `huzaifarahman13`. Select only `agentweather-islamabad` under **Only select repositories**, and grant **Contents â†’ Read and write**.
+2. Store the token as `DASHBOARD_PUBLISH_TOKEN` in the private [10PearlsShine Actions secrets](https://github.com/huzaifarahman13/10PearlsShine/settings/secrets/actions).
+3. In [Hourly ingestion and agents](https://github.com/huzaifarahman13/10PearlsShine/actions/workflows/ingestion.yml), run the workflow on `main` once. Check **Publish the dashboard snapshot** and the [public Pages build](https://github.com/huzaifarahman13/agentweather-islamabad/actions). The displayed forecast timestamp comes from the Forecast Ledger. Pages may take a few minutes to serve the update.
+
+A missing token produces a warning and skips publication. Git skips identical files. If a newer forecast is already published, the exporter leaves it in place. The [local publish command](../README.md#dashboard) is available for manual updates.
+
 ## Cost controls
 
 All jobs use the one-core ubuntu-slim runner. Scheduled ingestion plus agents has a seven-minute timeout. A manual run allows ten minutes for setup with an empty cache. Daily training and any extra drift training each have a ten-minute timeout. Drift training has a 24-hour cooldown. Both workflows reuse a cached CPU environment keyed by Python version, OS, architecture and package definitions. The cache is saved before credentials are supplied. An editable installation picks up changes to source files on checkout.

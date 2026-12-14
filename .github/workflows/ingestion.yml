@@ -54,9 +54,47 @@ jobs:
           AGENTWEATHER_TRAINING_ENABLED: ${{ vars.AGENTWEATHER_TRAINING_ENABLED }}
         run: agentweather-agents
 
+      - name: Check dashboard publishing configuration
+        id: pages
+        if: github.ref == 'refs/heads/main'
+        env:
+          DASHBOARD_PUBLISH_TOKEN: ${{ secrets.DASHBOARD_PUBLISH_TOKEN }}
+        run: |
+          if [[ -z "$DASHBOARD_PUBLISH_TOKEN" ]]; then
+            echo "::warning title=Dashboard publishing skipped::Add the DASHBOARD_PUBLISH_TOKEN repository secret."
+            exit 0
+          fi
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+      - name: Export the completed forecast for GitHub Pages
+        if: steps.pages.outputs.enabled == 'true'
+        env:
+          HOPSWORKS_API_KEY: ${{ secrets.HOPSWORKS_API_KEY }}
+          HOPSWORKS_PROJECT_NAME: ${{ vars.HOPSWORKS_PROJECT_NAME }}
+          HOPSWORKS_HOST: ${{ vars.HOPSWORKS_HOST }}
+        run: python -m agentweather.dashboard
+      - name: Publish the dashboard snapshot
+        if: steps.pages.outputs.enabled == 'true'
+        env:
+          DASHBOARD_PUBLISH_TOKEN: ${{ secrets.DASHBOARD_PUBLISH_TOKEN }}
+          GIT_TERMINAL_PROMPT: '0'
+          LC_ALL: C
+        run: |
+          export GIT_ASKPASS="$(mktemp)"
+          trap 'rm -f -- "$GIT_ASKPASS"' EXIT
+          cat > "$GIT_ASKPASS" <<'SH'
+          #!/bin/sh
+          case "$1" in
+            Username*) printf '%s\n' x-access-token ;;
+            Password*) printf '%s\n' "$DASHBOARD_PUBLISH_TOKEN" ;;
+            *) exit 1 ;;
+          esac
+          SH
+          chmod 700 "$GIT_ASKPASS"
+          python -m agentweather.dashboard --publish-only
+
   drift-training:
     needs: ingest
-    if: needs.ingest.outputs.retrain == 'true' && vars.AGENTWEATHER_TRAINING_ENABLED == 'true'
+    if: ${{ !cancelled() && needs.ingest.outputs.retrain == 'true' && vars.AGENTWEATHER_TRAINING_ENABLED == 'true' }}
     uses: ./.github/workflows/training.yml
     secrets:
       HOPSWORKS_API_KEY: ${{ secrets.HOPSWORKS_API_KEY }}

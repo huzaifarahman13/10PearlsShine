@@ -101,15 +101,25 @@ def build(rows, champion, data, output):
     print("Public snapshot", origin, snapshot["model"], state["version"], "explanations", same)
 
 
+def _snapshot_origin(path: Path) -> pd.Timestamp:
+    source = path.read_text(encoding="utf-8").strip()
+    snapshot = json.loads(source.removeprefix("window.outlook=").removesuffix(";"))
+    return pd.Timestamp(snapshot["origin"])
+
+
 def publish():
-    """Publish only the static site using the operator's existing Git login."""
+    """Publish only the static site using the caller's Git credentials."""
     url = "https://github.com/huzaifarahman13/agentweather-islamabad.git"
     files = ("index.html", "style.css", "app.js", "outlook.js",
              "daily_patterns.png", "timeseries.png", "distributions.png")
     with TemporaryDirectory(prefix="islamabad-pages-") as folder:
         def git(*args):
             subprocess.run(["git", *args], cwd=folder, check=True)
-        git("clone", "--depth=1", url, ".")
+        git("clone", "--depth=1", "--branch", "main", url, ".")
+        current = Path(folder) / "outlook.js"
+        if current.exists() and _snapshot_origin(current) > _snapshot_origin(Path("dashboard/outlook.js")):
+            print("Public forecast already has a newer origin.")
+            return
         for file in files:
             shutil.copyfile(Path("dashboard") / file, Path(folder) / file)
         git("add", "--", *files)
@@ -123,8 +133,13 @@ def publish():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--publish", action="store_true", help="Update the separate public Pages site.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--publish", action="store_true", help="Build and update the public Pages site.")
+    mode.add_argument("--publish-only", action="store_true", help="Publish an already built snapshot.")
     args = parser.parse_args()
+    if args.publish_only:
+        publish()
+        return
     settings = Settings.from_env()
     store = HopsworksStore.connect(settings)
     rows = read_history(store, pd.Timestamp.now(tz="UTC"))

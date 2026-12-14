@@ -27,7 +27,7 @@ The optional register flag saves candidate versions and records their score. It 
 
 ## Scheduled training
 
-[GitHub Actions](../.github/workflows/training.yml) calls `agentweather-train --rolling --register` daily at 01:43 UTC (06:43 PKT). Scheduled starts can be delayed. The same job can be run manually or called from the hourly workflow after drift. Only one training job can run at a time. Set the Actions variable `AGENTWEATHER_TRAINING_ENABLED` to true for scheduled training, or false to pause it.
+[GitHub Actions](../.github/workflows/training.yml) refreshes the latest hourly features before calling `agentweather-train --rolling --register` daily at 01:43 UTC (06:43 PKT). Scheduled starts can be delayed. The same job can be run manually or called from the hourly workflow after drift. Only one training job can run at a time. Set the Actions variable `AGENTWEATHER_TRAINING_ENABLED` to true for scheduled training, or false to pause it.
 
 The window ends at the latest completed feature hour, with a three-hour freshness limit. It includes 21 days of training and seven days of rolling validation. Candidates retain their original training input distributions, validation scores by metric and lead, and the +24 hour RMSE reference for drift monitoring. GitHub displays the comparison and registration decision in the run summary. No model files are uploaded as Actions artifacts.
 

@@ -1,6 +1,6 @@
 # AgentWeather delivery checklist
 
-Updated December 13, 2026. The submission deadline shown in the internship portal is January 11, 2027 at 11:59 PM.
+Updated December 14, 2026. The submission deadline shown in the internship portal is January 11, 2027 at 11:59 PM.
 
 ## Data and storage
 
@@ -37,6 +37,9 @@ Updated December 13, 2026. The submission deadline shown in the internship porta
 - [x] Finish the [project report](../reports/PROJECT_REPORT.md) covering sources, imputation, modeling, issues, fixes, alert quality, drift and LLM behavior.
 - [x] Rebuild the forecast snapshot from a fresh clone and isolated Python environment. Check public exports and tracked files for credential values.
 - [ ] Review remaining service quotas and repeat the release check before submission. Keep the source repository private until final release.
-- [ ] Confirm unattended hourly and daily starts in Actions history. The hosted manual and drift runs passed.
+- [x] Confirm an [unattended hourly run](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49216944472) succeeded. The [manual training run after the freshness fix](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49338363024) also passed.
+- [ ] Confirm the first successful scheduled training run after the freshness fix.
+- [x] Add the public dashboard export and publish steps to the hourly workflow.
+- [ ] Configure `DASHBOARD_PUBLISH_TOKEN` and confirm a forecast reaches the public URL via GitHub Actions.
 - [ ] Review GitHub Pages as an alternative to the portal's Streamlit or Gradio listing. Refresh the public snapshot before the demo.
 - [ ] Make the finished repository accessible to evaluators, then submit only the GitHub repository URL.
