@@ -28,6 +28,16 @@ All jobs use the one-core ubuntu-slim runner. Scheduled ingestion plus agents ha
 
 At $0.002 per minute this models $11.66 of $12 included on GitHub Free. It is an estimate for a 31-day month. Manual runs, retries, other repositories, cache limits and platform overhead can affect remaining capacity. Without a valid payment method GitHub blocks usage after the account allowance runs out. Keep paid upgrades disabled. Hopsworks Free has [capped capacity](https://run.hopsworks.ai/). No paid runner, LLM or Hopsworks upgrade is required.
 
+## Monitoring and release
+
+| Check | What to look for | If it needs attention |
+| --- | --- | --- |
+| [Hourly ingestion and agents](https://github.com/huzaifarahman13/10PearlsShine/actions/workflows/ingestion.yml) | A scheduled run writes raw observations and features, saves forecasts, then passes **Publish the dashboard snapshot**. | If the public origin is over three hours old and no current run is active, inspect the latest run. Use one manual run to restore freshness while investigating a missed schedule. |
+| [Daily and drift training](https://github.com/huzaifarahman13/10PearlsShine/actions/workflows/training.yml) | A scheduled run refreshes input features, compares candidates on the same holdout and records the champion decision. Keeping the incumbent is valid. | A manual or drift run shows that training works. Keep scheduled verification open until a run triggered by the daily schedule completes successfully. |
+| [Public dashboard](https://huzaifarahman13.github.io/agentweather-islamabad/) | The forecast origin advances in PKT, all four views load, and Monitoring shows the current drift checks. | Fewer than 24 matched forecast and observation hours per metric show as insufficient. Record that limitation until enough real pairs arrive. |
+
+An operator can check the run history and dashboard without changing project settings. Before submission, the account owner should review [GitHub Actions usage and budgets](https://github.com/settings/billing) and the Hopsworks account's **Current Usage**. Then confirm how evaluators will access the repository and submit the repository URL. The README links to the public dashboard and report.
+
 ## Troubleshooting
 
 Inspect the failing job step and the Actions summary. A successful ingestion can precede a failed agent run. Rerunning the job refreshes the same provider keys and skips a forecast already committed at that origin. For a missed date, use the ingestion backfill command in the README. Pause the hourly schedule or scheduled training using the corresponding Actions variable if provider capacity runs low. Manually triggered jobs still work when their schedules are paused.

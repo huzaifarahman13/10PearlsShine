@@ -1,6 +1,6 @@
 # AgentWeather delivery checklist
 
-Updated December 14, 2026. The submission deadline shown in the internship portal is January 11, 2027 at 11:59 PM.
+Updated December 15, 2026. The submission deadline shown in the internship portal is January 11, 2027 at 11:59 PM.
 
 ## Data and storage
 
@@ -9,7 +9,7 @@ Updated December 14, 2026. The submission deadline shown in the internship porta
 - [x] Align UTC timestamps, flag missing data, fill short gaps with past values and engineer local time, change and rolling features.
 - [x] Store raw records and derived features in Hopsworks and backfill four weeks with the same pipeline.
 - [x] Automate [hourly ingestion](INGESTION_RUNBOOK.md) at minute 17.
-- [ ] Confirm acceptance of OpenWeather AQI in place of retained AQICN records and review source terms and attribution for the public dashboard.
+- [x] Document the OpenWeather 1â€“5 AQI scale and the reason for avoiding redistribution of stored AQICN data. Verify that the public dashboard credits both live data sources.
 
 ## Analytics and models
 
@@ -38,8 +38,9 @@ Updated December 14, 2026. The submission deadline shown in the internship porta
 - [x] Rebuild the forecast snapshot from a fresh clone and isolated Python environment. Check public exports and tracked files for credential values.
 - [ ] Review remaining service quotas and repeat the release check before submission. Keep the source repository private until final release.
 - [x] Confirm an [unattended hourly run](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49216944472) succeeded. The [manual training run after the freshness fix](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49338363024) also passed.
-- [ ] Confirm the first successful scheduled training run after the freshness fix.
+- [ ] Confirm the first successful scheduled training run after the freshness fix. The scheduled [hourly run #8](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49411371687) verified unattended dashboard publication. The subsequent gap in hourly runs is still under observation.
 - [x] Add the public dashboard export and publish steps to the hourly workflow.
 - [x] Configure `DASHBOARD_PUBLISH_TOKEN` and confirm the 14 Dec 21:00 PKT origin reached the public site through [hourly run #7](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49345725962) and [Pages commit `01d5971`](https://github.com/huzaifarahman13/agentweather-islamabad/commit/01d5971).
-- [ ] Review GitHub Pages as an alternative to the portal's Streamlit or Gradio listing. Refresh the public snapshot before the demo.
+- [x] Verify that all four public dashboard views work on GitHub Pages and document how the deployment meets the dashboard requirement.
+- [ ] Check forecast freshness before the demo. Use the [monitoring and release guide](INGESTION_RUNBOOK.md#monitoring-and-release).
 - [ ] Make the finished repository accessible to evaluators, then submit only the GitHub repository URL.
