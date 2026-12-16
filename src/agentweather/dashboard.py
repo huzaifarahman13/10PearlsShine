@@ -36,6 +36,10 @@ def explain(champion, data, forecast):
             _sarimax(v, x).filter(p).filtered_state[0, -1] * p[5] ** np.arange(1, 25)
             for v, p in zip(encode(history.to_numpy()).T, model.parameters, strict=True)
         ], axis=1)
+        temp = history.columns.get_loc("temperature_c")
+        residual[:, temp] = model.adjust_temperature(
+            history, np.array([len(history) - 1]), x, residual[None, :, temp]
+        )[0]
         baseline, first, second, full = map(decode, (base, calendar, base + residual, calendar + residual))
         labels = ["Daily cycle", "Recent readings"]
     else:

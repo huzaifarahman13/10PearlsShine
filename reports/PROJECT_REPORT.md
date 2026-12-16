@@ -8,7 +8,7 @@
 
 AgentWeather forecasts the next 24 hourly values for Islamabad. The six categories are air quality, temperature, rain, humidity, UV index and wind. Rain includes amount and probability. Wind includes speed and direction. Each forecast origin produces 192 numeric predictions across eight fields.
 
-GitHub Actions schedules hourly collection at minute 17 and daily training at 06:43 PKT. GitHub can delay scheduled starts. Hopsworks stores raw provider readings and derived features, and its Model Registry holds candidates and the selected model. After ingestion writes finish, one LangGraph runs Forecast, Alert, Weather Report and Drift. The forecast ledger stores their results and state in Hopsworks. The hourly workflow then exports the latest completed forecast and publishes the static dashboard to GitHub Pages.
+GitHub Actions checks hourly collection at minutes 17 and 47 and daily training at 06:43 PKT. GitHub can delay scheduled starts. Hopsworks stores raw provider readings and derived features, and its Model Registry holds candidates and the selected model. After ingestion writes finish, one LangGraph runs Forecast, Alert, Weather Report and Drift. The forecast ledger stores their results and state in Hopsworks. The hourly workflow then exports the latest completed forecast and publishes the static dashboard to GitHub Pages.
 
 ## 2. Data sources, alignment and imputation
 
@@ -79,6 +79,20 @@ For model drift, the agent compares recent +24-hour forecast RMSE with 1.5 times
 The deployed agents use deterministic alert and report templates. They made **zero hosted LLM calls** during the audit, so a production failure rate is unavailable. The optional report writer was tested with a simulated timeout. The wrapper logged the prompt, response field, latency and status, recorded the failure, and returned the template bulletin. Forecast, alert, drift and failure records are retained in Hopsworks.
 
 [Agent design, thresholds and ledger](../docs/AGENTS.md) · [Public monitoring panel](https://huzaifarahman13.github.io/agentweather-islamabad/#monitor)
+
+### Recovery and temperature validation on 16 December
+
+A gap audit found 30 available input hours out of the most recent 72. The hourly pipeline now checks 96 completed hours and fills absent timestamps in each group. Recovery inserted 43 rows per group, including one new hour. Readback confirmed 672 feature timestamps over four weeks and all eight provider fields for the latest 96 hours. All eight data drift checks resumed. Temperature exceeded the distribution threshold. Four genuine +24h pairs per field were available at this check, below the required 24. Historical observations can repair feature gaps but cannot replace forecasts that were never issued.
+
+The revised temperature estimator averages yesterday's same-hour reading with the fitted daily curve adjusted for the recent mean anomaly. The table compares forecasts on the same repaired validation window ending 16 December at 10:00 UTC. Each field had 3,480 overlapping pairs. This is a development comparison after investigating the earlier model's weakness. Independent future performance remains to be measured.
+
+| Model | Temperature RMSE (°C) | MAE (°C) | R² | Average relative RMSE, all fields |
+| --- | ---: | ---: | ---: | ---: |
+| Yesterday | 1.855 | 1.255 | 0.353 | 1.000 |
+| SARIMAX v5 | 2.379 | 1.894 | -0.064 | 0.782 |
+| Revised SARIMAX candidate | 1.619 | 1.071 | 0.507 | 0.729 |
+
+The original model and revised candidate both passed grouped attribution reconstruction across all 192 outputs. The live registry still requires validation against the incumbent and yesterday before promotion.
 
 ## 5. Deployment, issues and verification
 

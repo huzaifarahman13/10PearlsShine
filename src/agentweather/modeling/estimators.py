@@ -33,6 +33,20 @@ class SarimaxForecast:
     """Fit calendar regression with an AR(1) state separately for each channel."""
     parameters: list[np.ndarray]
     timezone: str
+    # Older registry bundles retain their original AR-only prediction path.
+    adapt_temperature: bool = False
+
+    def adjust_temperature(self, history, origins, design, residual):
+        """Blend yesterday with a calendar curve shifted by the past day's mean anomaly."""
+        if not self.adapt_temperature:
+            return residual
+        index = history.columns.get_loc("temperature_c")
+        calendar = design[:len(history)] @ self.parameters[index][:5]
+        anomaly = history["temperature_c"].to_numpy() - calendar
+        offset = pd.Series(anomaly).rolling(24, min_periods=12).mean().to_numpy()[origins, None]
+        yesterday = anomaly[target_hours(origins) - 24]
+        adjustment = (offset + yesterday) / 2
+        return np.where(np.isfinite(adjustment), adjustment, residual)
 
     @classmethod
     def fit(cls, data: HourlyData, split: int, timezone: str) -> SarimaxForecast:
@@ -42,7 +56,7 @@ class SarimaxForecast:
         for column in encode(train.to_numpy()).T:
             fit = _sarimax(column, design).fit(disp=False, maxiter=150)
             params.append(np.asarray(fit.params))
-        return cls(params, timezone)
+        return cls(params, timezone, adapt_temperature=True)
 
     def predict(self, data: HourlyData, origins: np.ndarray) -> np.ndarray:
         # With an AR(1) residual the h-step forecast is the calendar mean plus
@@ -57,7 +71,10 @@ class SarimaxForecast:
             state = model.filter(params).filtered_state[0, origins]
             future_mean = targets @ params[:design.shape[1]]
             phi = params[design.shape[1]]
-            output.append(future_mean + state[:, None] * (phi ** LEADS))
+            residual = state[:, None] * (phi ** LEADS)
+            if len(output) == history.columns.get_loc("temperature_c"):
+                residual = self.adjust_temperature(history, origins, design, residual)
+            output.append(future_mean + residual)
         return decode(np.stack(output, axis=-1))
 
 

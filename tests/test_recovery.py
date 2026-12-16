@@ -1,13 +1,29 @@
 from unittest import TestCase
 from unittest.mock import MagicMock, patch
 
+import numpy as np
 import pandas as pd
+
+from agentweather.modeling.estimators import SarimaxForecast
 
 from agentweather.ingestion.pipeline import Batch
 from agentweather.storage.hopsworks import HopsworksStore, PendingWrite
 
 
 class RecoveryTests(TestCase):
+    def test_temperature_adjustment_never_uses_future_values(self):
+        data = pd.DataFrame({"temperature_c": np.arange(48, dtype=float)})
+        legacy = SarimaxForecast([np.zeros(6)], "UTC")
+        model = SarimaxForecast([np.zeros(6)], "UTC", True)
+        args = (data, np.array([23]), np.zeros((48, 5)), np.ones((1, 24)))
+        np.testing.assert_array_equal(legacy.adjust_temperature(*args), args[-1])
+        expected = (np.arange(24) + 11.5) / 2
+        np.testing.assert_allclose(model.adjust_temperature(*args)[0], expected)
+        data.loc[24:, "temperature_c"] = 999
+        np.testing.assert_allclose(model.adjust_temperature(*args)[0], expected)
+        data.loc[:20, "temperature_c"] = np.nan
+        np.testing.assert_array_equal(model.adjust_temperature(*args), args[-1])
+
     def test_partial_write_repairs_only_absent_hours_per_group(self):
         hours = pd.date_range("2026-12-01", periods=96, freq="h", tz="UTC")
         rows = pd.DataFrame({"timestamp": hours, "location_id": "islamabad_pk"})
