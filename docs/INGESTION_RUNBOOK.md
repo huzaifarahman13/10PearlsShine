@@ -1,8 +1,10 @@
 # Hourly GitHub Actions ingestion and agents
 
-The workflow runs at minute 17 of each hour, in UTC and Islamabad local time. GitHub may delay scheduled starts. Ingestion refreshes three completed hours to recover an occasional missed run. For longer gaps, use the local backfill command.
+The primary check runs at minute 17 and a recovery check runs at minute 47. Both compare the public forecast origin with the last completed UTC hour. A current site skips the heavy job. A missing or unreachable snapshot triggers a run. Manual runs bypass the check. GitHub can delay or miss both starts.
 
-The job checks out the private repository, installs Python dependencies, fetches Islamabad weather and air quality data, and waits for Hopsworks to store raw and derived rows. The four [LangGraph agents](AGENTS.md) then run with the registered champion and commit their outputs to the Forecast Ledger. A concurrency group serializes hourly runs. GitHub stores the two API keys as repository secrets. The Hopsworks host and project name are repository variables.
+Hourly ingestion checks the last 96 completed hours and inserts only missing timestamps in each raw and feature group. It uses 26 earlier hours for rolling context. Use explicit backfill for older gaps. Recovered observations are eligible for validation, but the system never backdates forecasts. A failed materialization gets one targeted retry. The hourly workflow also retries ingestion, agent execution and export once after a delay. The ledger guards against duplicate forecasts. A missing publish credential or stale export fails the run.
+
+The job checks out the repository, installs Python dependencies, fetches Islamabad weather and air quality data, and waits for Hopsworks to store raw and derived rows. The four [LangGraph agents](AGENTS.md) then run with the registered champion and commit their outputs to the Forecast Ledger. A concurrency group serializes hourly runs. GitHub stores the two API keys as repository secrets. The Hopsworks host and project name are repository variables.
 
 The schedule is controlled by the repository Actions variable AGENTWEATHER_HOURLY_ENABLED. Set it to true to enable scheduled jobs and false to pause them. The Actions page also offers a manual run. No generated data or models are uploaded as GitHub Actions artifacts.
 
@@ -11,22 +13,14 @@ The schedule is controlled by the repository Actions variable AGENTWEATHER_HOURL
 The hourly workflow on `main` can build the seven public dashboard files from the completed Forecast Ledger and push them to the separate `agentweather-islamabad` repository. The existing GitHub Pages build serves that repository's `main` branch. The export uses the Hopsworks secret, and the separate publish step uses the dashboard credential.
 
 1. Create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new) for resource owner `huzaifarahman13`. Select only `agentweather-islamabad` under **Only select repositories**, and set **Contents** to **Read and write**.
-2. Store the token as `DASHBOARD_PUBLISH_TOKEN` in the private [10PearlsShine Actions secrets](https://github.com/huzaifarahman13/10PearlsShine/settings/secrets/actions).
+2. Store the token as `DASHBOARD_PUBLISH_TOKEN` in the [10PearlsShine Actions secrets](https://github.com/huzaifarahman13/10PearlsShine/settings/secrets/actions).
 3. In [Hourly ingestion and agents](https://github.com/huzaifarahman13/10PearlsShine/actions/workflows/ingestion.yml), run the workflow on `main` once. Check **Publish the dashboard snapshot** and the [public Pages build](https://github.com/huzaifarahman13/agentweather-islamabad/actions). The displayed forecast timestamp comes from the Forecast Ledger. Pages may take a few minutes to serve the update.
 
-A missing token produces a warning and skips publication. Git skips identical files. If a newer forecast is already published, the exporter leaves it in place. The [local publish command](../README.md#dashboard) is available for manual updates.
+Git skips identical files. If a newer forecast is already published, the exporter leaves it in place. The [local publish command](../README.md#dashboard) is available for manual updates.
 
 ## Cost controls
 
-All jobs use the one-core ubuntu-slim runner. Scheduled ingestion plus agents has a seven-minute timeout. A manual run allows ten minutes for setup with an empty cache. Daily training and any extra drift training each have a ten-minute timeout. Drift training has a 24-hour cooldown. Both workflows reuse a cached CPU environment keyed by Python version, OS, architecture and package definitions. The cache is saved before credentials are supplied. An editable installation picks up changes to source files on checkout.
-
-| Monthly planning example | Minutes at the configured timeouts |
-| --- | ---: |
-| 744 hourly runs × 7 minutes | 5,208 |
-| 31 daily and 31 extra training runs × 10 minutes | 620 |
-| Total | 5,828 |
-
-At $0.002 per minute this models $11.66 of $12 included on GitHub Free. It is an estimate for a 31-day month. Manual runs, retries, other repositories, cache limits and platform overhead can affect remaining capacity. Without a valid payment method GitHub blocks usage after the account allowance runs out. Keep paid upgrades disabled. Hopsworks Free has [capped capacity](https://run.hopsworks.ai/). No paid runner, LLM or Hopsworks upgrade is required.
+The public repository uses standard GitHub-hosted Linux runners. The freshness check has a two-minute timeout. Ingestion and training each have a twenty-minute limit and share a concurrency group to avoid overlapping store writes. Drift requests have a 24-hour cooldown. Both jobs reuse the CPU environment cache. Recheck [GitHub billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions) if switching to a private repository or larger runners. Hopsworks Free quotas apply.
 
 ## Monitoring and release
 

@@ -43,10 +43,12 @@ def _output(request: bool) -> None:
             print(f"retrain={str(request).lower()}", file=file)
 
 
-def execute(store: HopsworksStore, settings: Settings, *, dry_run: bool, training_enabled: bool) -> None:
+def execute(store: HopsworksStore, settings: Settings, *, dry_run: bool, training_enabled: bool, require_current: bool = False) -> None:
     now = pd.Timestamp.now(tz="UTC")
     data = latest_window(store, settings, hours=120, now=now)
     origin = data.features.index[-1]
+    if require_current and origin != now.floor("h") - pd.Timedelta(hours=1):
+        raise ValueError("Latest feature hour is missing. Retry ingestion before publication.")
     champion = load_champion(store)
     if not champion:
         raise ValueError("Register a validated champion before forecasting.")
@@ -84,10 +86,11 @@ def execute(store: HopsworksStore, settings: Settings, *, dry_run: bool, trainin
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true", help="Read current data without writing the ledger.")
+    parser.add_argument("--require-current", action="store_true", help="Reject stale hourly inputs.")
     args = parser.parse_args()
     settings = Settings.from_env()
     enabled = os.getenv("AGENTWEATHER_TRAINING_ENABLED") == "true" and bool(os.getenv("GITHUB_OUTPUT"))
-    execute(HopsworksStore.connect(settings), settings, dry_run=args.dry_run, training_enabled=enabled)
+    execute(HopsworksStore.connect(settings), settings, dry_run=args.dry_run, training_enabled=enabled, require_current=args.require_current)
 
 
 if __name__ == "__main__":

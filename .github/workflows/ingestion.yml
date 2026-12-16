@@ -2,7 +2,7 @@ name: Hourly ingestion and agents
 
 on:
   schedule:
-    - cron: '17 * * * *'
+    - cron: '17,47 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -13,11 +13,43 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  ingest:
+  freshness:
     if: github.event_name == 'workflow_dispatch' || vars.AGENTWEATHER_HOURLY_ENABLED == 'true'
-    runs-on: ubuntu-slim
-    # Allow a cold-cache manual verification run more time than the hourly schedule.
-    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 10 || 7 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      needed: ${{ steps.check.outputs.needed }}
+    steps:
+      - name: Check the latest public forecast before using provider quotas
+        id: check
+        run: |
+          python3 - <<'PY'
+          import datetime as dt
+          import json, os, urllib.request
+          needed = True
+          if os.environ["GITHUB_EVENT_NAME"] == "schedule":
+              try:
+                  url = "https://huzaifarahman13.github.io/agentweather-islamabad/outlook.js"
+                  with urllib.request.urlopen(url, timeout=10) as response:
+                      text = response.read(1000000).decode().strip()
+                  data = json.loads(text.removeprefix("window.outlook=").removesuffix(";"))
+                  hour = dt.datetime.now(dt.timezone.utc).replace(minute=0, second=0, microsecond=0)
+                  needed = dt.datetime.fromisoformat(data["origin"]) != hour - dt.timedelta(hours=1)
+              except Exception:
+                  print("::warning::Could not verify public freshness. Running ingestion.")
+          print("Update needed", needed)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print("needed=" + str(needed).lower(), file=output)
+          PY
+
+  ingest:
+    needs: freshness
+    if: needs.freshness.outputs.needed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: agentweather-store
+      cancel-in-progress: false
     outputs:
       retrain: ${{ steps.agents.outputs.retrain }}
     env:
@@ -44,7 +76,10 @@ jobs:
           if missing:
               raise SystemExit("Missing GitHub Actions settings: " + ", ".join(missing))
           PY
-          agentweather-ingest hourly
+          agentweather-ingest hourly || {
+            sleep 20
+            agentweather-ingest hourly
+          }
       - name: Forecast, check hazards, report and monitor drift
         id: agents
         env:
@@ -52,7 +87,11 @@ jobs:
           HOPSWORKS_PROJECT_NAME: ${{ vars.HOPSWORKS_PROJECT_NAME }}
           HOPSWORKS_HOST: ${{ vars.HOPSWORKS_HOST }}
           AGENTWEATHER_TRAINING_ENABLED: ${{ vars.AGENTWEATHER_TRAINING_ENABLED }}
-        run: agentweather-agents
+        run: |
+          agentweather-agents --require-current || {
+            sleep 20
+            agentweather-agents --require-current
+          }
 
       - name: Check dashboard publishing configuration
         id: pages
@@ -61,8 +100,8 @@ jobs:
           DASHBOARD_PUBLISH_TOKEN: ${{ secrets.DASHBOARD_PUBLISH_TOKEN }}
         run: |
           if [[ -z "$DASHBOARD_PUBLISH_TOKEN" ]]; then
-            echo "::warning title=Dashboard publishing skipped::Add the DASHBOARD_PUBLISH_TOKEN repository secret."
-            exit 0
+            echo "::error::Missing DASHBOARD_PUBLISH_TOKEN."
+            exit 1
           fi
           echo "enabled=true" >> "$GITHUB_OUTPUT"
       - name: Export the completed forecast for GitHub Pages
@@ -71,7 +110,11 @@ jobs:
           HOPSWORKS_API_KEY: ${{ secrets.HOPSWORKS_API_KEY }}
           HOPSWORKS_PROJECT_NAME: ${{ vars.HOPSWORKS_PROJECT_NAME }}
           HOPSWORKS_HOST: ${{ vars.HOPSWORKS_HOST }}
-        run: python -m agentweather.dashboard
+        run: |
+          python -m agentweather.dashboard --require-current || {
+            sleep 20
+            python -m agentweather.dashboard --require-current
+          }
       - name: Publish the dashboard snapshot
         if: steps.pages.outputs.enabled == 'true'
         env:

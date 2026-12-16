@@ -50,7 +50,7 @@ These thresholds support a student prototype. They do not represent official Pak
 
 ## 3. Weather report
 
-The node publishes a single Islamabad bulletin on the first run of a local day and when a new rule becomes active. It reuses the dated text on intervening runs. The report includes the alert titles, temperature range, precipitation total, peak rain probability, humidity range, peak UV, strongest wind with direction and peak AQI. The forecasts and current alerts still refresh hourly.
+The node publishes a single Islamabad bulletin on the first run of a local day and when a new rule becomes active. It also refreshes when a rule clears or a bulletin reaches 12 hours of age. Otherwise it reuses the dated text. Each state records the previous origin for replay checks. The report includes the alert titles, temperature range, precipitation total, peak rain probability, humidity range, peak UV, strongest wind with direction and peak AQI. The forecasts and current alerts still refresh hourly.
 
 The deployed path is deterministic, with zero LLM requests. A Python caller can inject an optional report writer into the graph. The wrapper logs prompt, response, latency, status and exception class. Failure or empty output records a failure and uses the original bulletin. No LLM endpoint or API key is configured. The optional hook is tested offline.
 

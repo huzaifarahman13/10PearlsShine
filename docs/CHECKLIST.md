@@ -8,7 +8,7 @@ Updated December 16, 2026. The submission deadline shown in the internship porta
 - [x] Collect hourly Islamabad weather, air quality and pollutants using Open-Meteo and OpenWeather.
 - [x] Align UTC timestamps, flag missing data, fill short gaps with past values and engineer local time, change and rolling features.
 - [x] Store raw records and derived features in Hopsworks and backfill four weeks with the same pipeline.
-- [x] Automate [hourly ingestion](INGESTION_RUNBOOK.md) at minute 17.
+- [x] Automate [hourly ingestion](INGESTION_RUNBOOK.md) at minute 17 with a recovery check at minute 47.
 - [x] Document the OpenWeather 1-5 AQI scale and the reason for avoiding redistribution of stored AQICN data. Verify that the public dashboard credits both live data sources.
 
 ## Analytics and models

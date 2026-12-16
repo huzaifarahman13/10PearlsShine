@@ -17,10 +17,10 @@ permissions:
 jobs:
   train:
     if: github.event_name == 'workflow_dispatch' || vars.AGENTWEATHER_TRAINING_ENABLED == 'true'
-    runs-on: ubuntu-slim
-    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     concurrency:
-      group: agentweather-training
+      group: agentweather-store
       cancel-in-progress: false
     env:
       OPENBLAS_NUM_THREADS: '1'

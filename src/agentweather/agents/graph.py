@@ -75,13 +75,23 @@ def build_graph(data: HourlyData, champion: Champion, history: pd.DataFrame, led
     def report_agent(state: State):
         day = targets[0].tz_convert(timezone).date().isoformat()
         prior = state["previous"].get("report", {})
-        if prior.get("local_day") == day and not state["new_alerts"]:
+        # Reuse only while the prior bulletin still covers the current outlook
+        # and its listed hazards remain active. Refresh after a long interruption.
+        previous_origin = pd.Timestamp(prior["origin_utc"]) if prior else None
+        same_alerts = set(state["previous"].get("active_alerts", [])) == {
+            alert["code"] for alert in state["alerts"]
+        }
+        if (prior.get("local_day") == day and same_alerts
+                and origin - previous_origin < pd.Timedelta(hours=12)):
             return {"report": prior}
         text = write_report(state["forecast"], state["alerts"], timezone)
         if writer is not None:
             text = _optional_writer(writer, text, ledger)
+        reason = ("new_alert" if state["new_alerts"] else
+                  "daily" if prior.get("local_day") != day else
+                  "cleared_alert" if not same_alerts else "refresh")
         report = {"local_day": day, "origin_utc": origin.isoformat(), "text": text,
-                  "reason": "new_alert" if state["new_alerts"] else "daily"}
+                  "reason": reason}
         ledger.log("report", "bulletin", report)
         return {"report": report}
 
@@ -140,6 +150,7 @@ def run_graph(data: HourlyData, champion: Champion, history: pd.DataFrame, ledge
     state = graph.invoke({"previous": previous})
     ledger.log("state", "shared", {
         "origin_utc": ledger.origin.isoformat(), "version": champion.version,
+        "previous_origin_utc": previous.get("origin_utc"),
         "active_alerts": [a["code"] for a in state["alerts"]],
         "report": state["report"], "last_request_utc": state["drift"]["last_request_utc"],
     })

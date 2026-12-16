@@ -25,7 +25,7 @@ AIR_FIELDS = (
     "no_ug_m3", "no2_ug_m3", "o3_ug_m3", "so2_ug_m3", "nh3_ug_m3",
 )
 LOOKBACK_HOURS = 26
-LIVE_WRITE_HOURS = 3
+LIVE_WRITE_HOURS = 96
 BACKFILL_CHUNK_DAYS = 28
 AIR_REQUEST_DAYS = 7
 HOUR = pd.Timedelta(hours=1)
@@ -57,6 +57,27 @@ class Batch:
     weather: pd.DataFrame
     air: pd.DataFrame
     features: pd.DataFrame
+
+    def missing_only(self, store: HopsworksStore) -> Batch:
+        """Repair each group independently after delayed or partially committed runs."""
+        frames = []
+        for rows, suffix in ((self.weather, "weather_raw"), (self.air, "air_raw"),
+                             (self.features, "hourly")):
+            group = store.feature_store.get_feature_group(
+                name="agentweather_" + suffix, version=INGESTION_GROUP_VERSION
+            )
+            if group is None:
+                frames.append(rows)
+                continue
+            since = int(rows.timestamp.min().timestamp() * 1000)
+            # Ingestion time is always at or after a completed observation.
+            saved = group.filter(group["ingested_at_ms"] >= since).read(
+                read_options={"arrow_flight_config": {"timeout": 30}}
+            )
+            saved = saved.loc[saved.location_id == rows.location_id.iloc[0]]
+            existing = pd.to_datetime(saved.timestamp, utc=True)
+            frames.append(rows.loc[~rows.timestamp.isin(existing)].copy())
+        return Batch(*frames)
 
     def write(self, store: HopsworksStore) -> None:
         keys = ["location_id", "timestamp"]
@@ -188,7 +209,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true", help="Fetch data and build features without writing.")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("hourly", help="Refresh the last three completed UTC hours.")
+    commands.add_parser("hourly", help="Repair missing records in the last 96 completed UTC hours.")
     history = commands.add_parser("backfill", help="Ingest a range of completed UTC dates.")
     history.add_argument("--start", required=True, type=date.fromisoformat)
     history.add_argument("--end", required=True, type=date.fromisoformat)
@@ -211,6 +232,8 @@ def main() -> None:
             if not args.dry_run:
                 if store is None:
                     store = HopsworksStore.connect(settings)
+                if args.command == "hourly":
+                    batch = batch.missing_only(store)
                 batch.write(store)
             print(
                 f"{start.isoformat()} to {end.isoformat()} (end excluded): "

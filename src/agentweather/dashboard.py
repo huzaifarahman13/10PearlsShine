@@ -136,6 +136,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--publish", action="store_true", help="Build and update the public Pages site.")
     mode.add_argument("--publish-only", action="store_true", help="Publish an already built snapshot.")
+    parser.add_argument("--require-current", action="store_true", help="Do not export a stale ledger snapshot.")
     args = parser.parse_args()
     if args.publish_only:
         publish()
@@ -147,6 +148,8 @@ def main():
     if not state:
         raise ValueError("No completed forecast in the last five days. Check hourly ingestion.")
     origin = pd.Timestamp(state["origin_utc"])
+    if args.require_current and origin != pd.Timestamp.now(tz="UTC").floor("h") - pd.Timedelta(hours=1):
+        raise ValueError("Latest ledger commit is not visible yet. Retry dashboard export.")
     champion = load_champion(store, state["version"])
     if champion is None:
         raise ValueError("The model that issued this forecast is unavailable.")

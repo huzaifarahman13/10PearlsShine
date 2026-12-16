@@ -69,6 +69,19 @@ class AgentTests(TestCase):
         self.ledger = Ledger(self.origin, 2, "test")
         self.assertEqual(self.run_agents(previous)["report"]["reason"], "daily")
 
+    def test_report_refreshes_after_clearance_or_long_gap(self):
+        self.run_agents()
+        previous = previous_state(pd.DataFrame(self.ledger.rows))
+        previous["active_alerts"].append("cold")
+        self.ledger = Ledger(self.origin, 2, "test")
+        self.assertEqual(self.run_agents(previous)["report"]["reason"], "cleared_alert")
+        previous["active_alerts"].remove("cold")
+        previous["report"]["origin_utc"] = (self.origin - pd.Timedelta(hours=12)).isoformat()
+        self.ledger = Ledger(self.origin, 2, "test")
+        self.assertEqual(self.run_agents(previous)["report"]["reason"], "refresh")
+        state = previous_state(pd.DataFrame(self.ledger.rows))
+        self.assertEqual(state["previous_origin_utc"], previous["origin_utc"])
+
     def test_wet_probability_or_humidity_alone_is_not_a_hazard(self):
         forecast = pd.DataFrame(self.values, index=self.hours[-24:], columns=list(METRICS))
         forecast["temperature_c"] = 15

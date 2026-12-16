@@ -14,6 +14,12 @@ from agentweather.config import Settings
 INGESTION_GROUP_VERSION = 2
 
 
+@dataclass
+class PendingWrite:
+    job: Any
+    retry: Any
+
+
 class FeatureStoreConfigurationError(RuntimeError):
     """Raised when Hopsworks configuration or SDK is unavailable."""
 
@@ -97,8 +103,11 @@ class HopsworksStore:
             statistics_config=False,
             online_enabled=online_enabled,
         )
-        job, _ = group.insert(prepared, operation="upsert", wait=wait)
-        return job
+        def submit():
+            job, _ = group.insert(prepared, operation="upsert", wait=wait)
+            return job
+
+        return submit() if wait else PendingWrite(submit(), submit)
 
     @staticmethod
     def wait_for_writes(jobs: dict[str, Any], timeout_seconds: int = 300) -> None:
@@ -109,12 +118,18 @@ class HopsworksStore:
             for name, job in list(pending.items()):
                 if job is None:
                     raise RuntimeError(f"Hopsworks did not return a write job for {name}.")
-                status = job.get_final_state()
+                attempt = job if isinstance(job, PendingWrite) else PendingWrite(job, None)
+                status = attempt.job.get_final_state()
                 if status == "SUCCEEDED":
                     print(f"Hopsworks stored {name}.", flush=True)
                     del pending[name]
                 elif status not in {"UNDEFINED", None}:
-                    raise RuntimeError(f"Hopsworks write failed for {name}: {status}.")
+                    if status == "FAILED" and attempt.retry is not None:
+                        print(f"::warning::Retrying failed Hopsworks upsert for {name}.", flush=True)
+                        sleep(5)
+                        pending[name] = PendingWrite(attempt.retry(), None)
+                    else:
+                        raise RuntimeError(f"Hopsworks write failed for {name}: {status}.")
             if pending:
                 if monotonic() >= deadline:
                     raise TimeoutError("Waiting for Hopsworks writes: " + ", ".join(pending))

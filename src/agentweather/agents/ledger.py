@@ -23,6 +23,11 @@ def read_history(store: HopsworksStore, now: pd.Timestamp) -> pd.DataFrame:
         read_options={"arrow_flight_config": {"timeout": 30}}
     )
     history = history.loc[history.location_id == CITY].copy()
+    # A failed write may leave the latest commit temporarily invisible to a
+    # filtered query. Check the ledger directly before resetting shared state.
+    if not history.kind.eq("state").any() or history.origin_ms.max() < since + 4 * 86400000:
+        all_rows = group.read(read_options={"arrow_flight_config": {"timeout": 30}})
+        history = all_rows.loc[(all_rows.location_id == CITY) & (all_rows.origin_ms >= since)].copy()
     for field in ("origin_utc", "target_utc"):
         history[field] = pd.to_datetime(history[field], utc=True)
     return history

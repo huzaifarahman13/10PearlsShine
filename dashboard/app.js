@@ -338,8 +338,8 @@ function checks() {
   $("checks").innerHTML =
     "<p>" +
     (k === "data"
-      ? "Compare the last 72 hours with training data. A distribution distance above 0.40 flags a shift."
-      : "Compare +24h errors with 1.5 times the usual validation RMSE. Each metric needs 24 matched hours.") +
+      ? "Compare the last 72 hours with training data. Each field needs 48 readings. A distance above 0.40 flags a shift."
+      : "Compare +24h errors with 1.5 times the usual validation RMSE. Each metric needs 24 matched hours in the last 72. Only forecasts issued 24 hours in advance count.") +
     "</p>" +
     table(
       ["Metric", "Hours", "Score", "Limit", "Status"],
@@ -353,7 +353,7 @@ function checks() {
           {
             ok: "Within range",
             drift: "Drift flagged",
-            insufficient: "Waiting for readings",
+            insufficient: "Collecting " + c.n + (k === "data" ? " / 48 readings" : " / 24 pairs"),
           }[c.status],
         ]),
     );
