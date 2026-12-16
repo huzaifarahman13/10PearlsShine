@@ -10,7 +10,7 @@ Submit only the public [10PearlsShine repository URL](https://github.com/huzaifa
 - **Project report** · [PDF](reports/AgentWeather-Project-Report.pdf) · [Latest report with recovery and temperature validation](reports/PROJECT_REPORT.md)
 - **Forecasting system** · [Architecture](docs/ARCHITECTURE.md) · [Hourly ingestion and agents](.github/workflows/ingestion.yml) · [Daily and drift training](.github/workflows/training.yml)
 
-[Progress checklist](docs/CHECKLIST.md) · [Agent guide](docs/AGENTS.md) · [Alert accuracy](reports/AGENT_RESULTS.md)
+[Latest validation](reports/v7_validation.csv) · [v7 alert replay](reports/v7_alerts.csv) · [Progress checklist](docs/CHECKLIST.md) · [Agent guide](docs/AGENTS.md) · [Alert accuracy](reports/AGENT_RESULTS.md)
 
 ## Dashboard
 

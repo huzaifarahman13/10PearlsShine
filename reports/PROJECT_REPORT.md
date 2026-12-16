@@ -92,7 +92,11 @@ The revised temperature estimator averages yesterday's same-hour reading with th
 | SARIMAX v5 | 2.379 | 1.894 | -0.064 | 0.782 |
 | Revised SARIMAX candidate | 1.619 | 1.071 | 0.507 | 0.729 |
 
-The original model and revised candidate both passed grouped attribution reconstruction across all 192 outputs. The live registry still requires validation against the incumbent and yesterday before promotion.
+The original model and revised candidate both passed grouped attribution reconstruction across all 192 outputs. The [live drift request](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49789875598) promoted v6. A subsequent Hopsworks query timed out. After adding bounded read retries, the [next training run](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49791244735) promoted **SARIMAX v7** with a ratio of 0.7288 against 0.7808 for v6, 0.8993 for Ridge, 0.9196 for LSTM and 1.0000 for persistence. See [v7 field scores](v7_validation.csv) and [scores by lead](v7_horizons.csv). Rainfall amount remained difficult with an R² of -0.019.
+
+The [v7 alert replay](v7_alerts.csv) covered 145 distinct +24h targets. Air quality produced 117 hits, 6 misses and 18 false alarms (86.7% precision and 95.1% recall). UV produced 10 hits, 4 misses and 2 false alarms (83.3% precision and 71.4% recall). No other hazards occurred or were predicted. These validation periods differ from the pilot, so changes in alert scores do not establish an improvement in live performance.
+
+The [follow-up hourly workflow](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49791475165) published v7 for the 16 December 16:00 PKT origin. It confirmed that an anonymous GitHub Pages request returned the exported snapshot. Temperature drift remained above threshold and the cooldown prevented duplicate training. These two manually dispatched hourly runs verify recovery, not consecutive scheduled starts. All 21 local tests passed.
 
 ## 5. Deployment, issues and verification
 
@@ -107,7 +111,7 @@ The GitHub Pages site is available without signing in. The **Forecast** view sho
 | GitHub missed some hourly starts. | The site displays the saved forecast timestamp and flags older snapshots. The runbook covers recovery and freshness checks. |
 | An intermittent Hudi column-index error stopped ledger publication. | The hourly job waits for a complete ledger write before publishing. Logs record the failed step for review and recovery. |
 
-### Submission audit
+### Earlier submission audit
 
 - **Forecasting pipeline.** [Scheduled hourly run #10](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49594423451) published a forecast unattended. [Scheduled training run #4](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49645031784) validated and registered the new champion. All 13 automated checks passed in the submission audit.
 - **Dashboard recovery.** [Scheduled run #11](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49749599795) reached the ledger but failed to write it. The first retry failed writing raw weather. The [second retry](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49775139486) passed end to end. The public site then served **SARIMAX v5, 16 December 14:00 PKT origin**.

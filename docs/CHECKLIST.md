@@ -45,6 +45,9 @@ Updated December 16, 2026. The submission deadline shown in the internship porta
 - [x] Verify [submission audit recovery](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49775139486). It published SARIMAX v5 for the December 16, 14:00 PKT origin. All four dashboard views worked without login.
 - [x] Recheck the public forecast on December 16 before release. SARIMAX v5 was serving the 14:00 PKT origin, about two hours old at the time of the check.
 - [x] Make the [repository public](https://github.com/huzaifarahman13/10PearlsShine) and verify that evaluators can open the repository, report and dashboard without signing in.
+- [x] Recover missing observations and verify all eight fields across the latest 96 hours. Confirm that [temperature drift triggered retraining](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49789875598).
+- [x] Verify [SARIMAX v7 promotion](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49791244735), run 21 automated tests, and publish the [updated model and alert evaluation](../reports/PROJECT_REPORT.md#recovery-and-temperature-validation-on-16-december).
+- [x] Verify that [the next hourly run](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49791475165) published v7 and matched the anonymous Pages response. Both post-repair workflows were manually dispatched. Continued scheduled delivery needs observation.
 - [ ] Submit only the [GitHub repository URL](https://github.com/huzaifarahman13/10PearlsShine).
 
 ## Follow-up monitoring
