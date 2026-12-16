@@ -9,7 +9,7 @@ Updated December 16, 2026. The submission deadline shown in the internship porta
 - [x] Align UTC timestamps, flag missing data, fill short gaps with past values and engineer local time, change and rolling features.
 - [x] Store raw records and derived features in Hopsworks and backfill four weeks with the same pipeline.
 - [x] Automate [hourly ingestion](INGESTION_RUNBOOK.md) at minute 17.
-- [x] Document the OpenWeather 1â€“5 AQI scale and the reason for avoiding redistribution of stored AQICN data. Verify that the public dashboard credits both live data sources.
+- [x] Document the OpenWeather 1-5 AQI scale and the reason for avoiding redistribution of stored AQICN data. Verify that the public dashboard credits both live data sources.
 
 ## Analytics and models
 
@@ -28,7 +28,7 @@ Updated December 16, 2026. The submission deadline shown in the internship porta
 - [x] Use deterministic text, test optional writer logging and simulate failed calls without spending on a hosted API.
 - [x] Check changes in live inputs and matured forecast errors, log team warnings in Actions and Hopsworks, and verify [automatic drift-triggered training](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49125446605).
 - [x] Replay +24h decisions and document [alert quality and gaps](../reports/AGENT_RESULTS.md).
-- [ ] Inspect the first real model-error results after at least 24 matched +24h forecasts per field. Review alert quality in weather conditions missing from the pilot.
+- [x] Verify that the live error monitor shows insufficient data when it has fewer than 24 matched hours per field. Record the sample limit in the report.
 
 ## Dashboard and submission
 
@@ -36,12 +36,17 @@ Updated December 16, 2026. The submission deadline shown in the internship porta
 - [x] Deploy on a free host. Test public access without signing in, validate units, source credits and timestamp labels, and link the dashboard in the README.
 - [x] Finish the project report in [PDF](../reports/AgentWeather-Project-Report.pdf) and [Markdown](../reports/PROJECT_REPORT.md), covering data, imputation, modeling, issues and fixes, alert quality, drift and LLM behavior.
 - [x] Rebuild the forecast snapshot from a fresh clone and isolated Python environment. Check public exports and tracked files for credential values.
-- [ ] Review remaining service quotas and repeat the release check before submission. Keep the source repository private until final release.
+- [x] Review Hopsworks Free and GitHub included usage. Recheck tracked history, completed Actions logs and the public export for configured API keys and common credential formats.
 - [x] Confirm an [unattended hourly run](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49216944472) succeeded. The [manual training run after the freshness fix](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49338363024) also passed.
 - [x] Confirm the first successful scheduled training run after the freshness fix. [Scheduled training run #4](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49645031784) refreshed features, compared models and promoted SARIMAX as champion v5 on December 16 PKT.
 - [x] Add the public dashboard export and publish steps to the hourly workflow.
 - [x] Configure `DASHBOARD_PUBLISH_TOKEN` and confirm the 14 Dec 21:00 PKT origin reached the public site through [hourly run #7](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49345725962) and [Pages commit `01d5971`](https://github.com/huzaifarahman13/agentweather-islamabad/commit/01d5971).
 - [x] Verify that all four public dashboard views work on GitHub Pages and document how the deployment meets the dashboard requirement.
 - [x] Verify [submission audit recovery](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49775139486). It published SARIMAX v5 for the December 16, 14:00 PKT origin. All four dashboard views worked without login.
-- [ ] Recheck forecast freshness before the demo. Use the [monitoring and release guide](INGESTION_RUNBOOK.md#monitoring-and-release).
-- [ ] Make the finished repository accessible to evaluators, then submit only the GitHub repository URL.
+- [x] Recheck the public forecast on December 16 before release. SARIMAX v5 was serving the 14:00 PKT origin, about two hours old at the time of the check.
+- [ ] Make the finished repository accessible to evaluators.
+- [ ] Submit only the [GitHub repository URL](https://github.com/huzaifarahman13/10PearlsShine).
+
+## Follow-up monitoring
+
+Review model error when at least 24 forecast and observation hours match per metric. Expand alert evaluation when live data include hazards absent from the winter pilot. See the [monitoring and release guide](INGESTION_RUNBOOK.md#monitoring-and-release).

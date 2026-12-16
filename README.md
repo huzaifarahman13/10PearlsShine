@@ -26,7 +26,7 @@ Open `dashboard/index.html` in a browser. To rebuild and publish using the dashb
 
 On Windows, use `.\.venv\Scripts\python.exe -m agentweather.dashboard --publish` from the project root to run it without activating the virtual environment.
 
-Publication includes only the HTML, CSS, JavaScript, generated outlook and three EDA charts. The source repository remains private. The exporter loads the registered version that issued the forecast and checks that its predictions match before writing explanations.
+Publication includes only the HTML, CSS, JavaScript, generated outlook and three EDA charts. The website is hosted in a separate GitHub Pages repository. The exporter loads the registered version that issued the forecast and checks that its predictions match before writing explanations.
 
 ## Portal requirements
 
