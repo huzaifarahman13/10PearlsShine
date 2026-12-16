@@ -2,9 +2,13 @@
 
 An internship project for an automated weather and air-quality forecasting system for Islamabad, Pakistan.
 
-[Progress checklist](docs/CHECKLIST.md) · [Agent guide](docs/AGENTS.md) · [Alert accuracy](reports/AGENT_RESULTS.md)
+## Submission
 
-[Public Islamabad dashboard](https://huzaifarahman13.github.io/agentweather-islamabad/) · [Project report](reports/PROJECT_REPORT.md)
+- **Public dashboard** · [Open AgentWeather Islamabad](https://huzaifarahman13.github.io/agentweather-islamabad/)
+- **Project report** · [PDF](reports/AgentWeather-Project-Report.pdf) · [Read on GitHub](reports/PROJECT_REPORT.md)
+- **Forecasting system** · [Architecture](docs/ARCHITECTURE.md) · [Hourly ingestion and agents](.github/workflows/ingestion.yml) · [Daily and drift training](.github/workflows/training.yml)
+
+[Progress checklist](docs/CHECKLIST.md) · [Agent guide](docs/AGENTS.md) · [Alert accuracy](reports/AGENT_RESULTS.md)
 
 ## Dashboard
 
