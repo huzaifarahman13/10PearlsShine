@@ -16,7 +16,7 @@ The hourly workflow on `main` can build the seven public dashboard files from th
 2. Store the token as `DASHBOARD_PUBLISH_TOKEN` in the [10PearlsShine Actions secrets](https://github.com/huzaifarahman13/10PearlsShine/settings/secrets/actions).
 3. In [Hourly ingestion and agents](https://github.com/huzaifarahman13/10PearlsShine/actions/workflows/ingestion.yml), run the workflow on `main` once. Check **Publish the dashboard snapshot** and the [public Pages build](https://github.com/huzaifarahman13/agentweather-islamabad/actions). The displayed forecast timestamp comes from the Forecast Ledger. Pages may take a few minutes to serve the update.
 
-Git skips identical files. If a newer forecast is already published, the exporter leaves it in place. The [local publish command](../README.md#dashboard) is available for manual updates.
+After publishing, a separate step checks the anonymous Pages response against the exact exported forecast up to 12 times, with 15 seconds between attempts. Git skips identical files. If a newer forecast is already published, the exporter leaves it in place. The [local publish command](../README.md#dashboard) is available for manual updates.
 
 ## Cost controls
 

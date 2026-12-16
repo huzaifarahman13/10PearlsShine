@@ -30,6 +30,20 @@ class RecoveryTests(TestCase):
             read_query(query)
         sleep.assert_not_called()
 
+    @patch("time.sleep")
+    @patch("requests.get")
+    @patch("pathlib.Path.read_bytes", return_value=b"new")
+    @patch("agentweather.dashboard._snapshot_origin")
+    def test_pages_must_serve_current_export(self, origin, read, get, sleep):
+        from agentweather.dashboard import verify_public
+        stale = MagicMock(status_code=200, content=b"old")
+        get.side_effect = [stale, MagicMock(status_code=200, content=b"new")]
+        verify_public()
+        sleep.assert_called_once_with(15)
+        get.side_effect = [stale] * 12
+        with self.assertRaisesRegex(RuntimeError, "Pages"):
+            verify_public()
+
     def test_temperature_adjustment_never_uses_future_values(self):
         data = pd.DataFrame({"temperature_c": np.arange(48, dtype=float)})
         legacy = SarimaxForecast([np.zeros(6)], "UTC")

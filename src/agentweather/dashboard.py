@@ -111,6 +111,26 @@ def _snapshot_origin(path: Path) -> pd.Timestamp:
     return pd.Timestamp(snapshot["origin"])
 
 
+def verify_public():
+    """Wait for the anonymous Pages response to match the exact exported snapshot."""
+    import requests
+    from time import sleep, time_ns
+
+    expected = Path("dashboard/outlook.js").read_bytes().strip()
+    url = "https://huzaifarahman13.github.io/agentweather-islamabad/outlook.js"
+    for attempt in range(12):
+        if attempt:
+            sleep(15)
+        try:
+            response = requests.get(url, params={"check": time_ns()}, timeout=10)
+            if response.status_code == 200 and response.content.strip() == expected:
+                print("Verified public forecast", _snapshot_origin(Path("dashboard/outlook.js")))
+                return
+        except requests.RequestException:
+            pass
+    raise RuntimeError("GitHub Pages has not served the exported outlook. Check Pages deployment.")
+
+
 def publish():
     """Publish only the static site using the caller's Git credentials."""
     url = "https://github.com/huzaifarahman13/agentweather-islamabad.git"
@@ -141,7 +161,11 @@ def main():
     mode.add_argument("--publish", action="store_true", help="Build and update the public Pages site.")
     mode.add_argument("--publish-only", action="store_true", help="Publish an already built snapshot.")
     parser.add_argument("--require-current", action="store_true", help="Do not export a stale ledger snapshot.")
+    mode.add_argument("--verify-public", action="store_true", help="Compare public Pages with the local export.")
     args = parser.parse_args()
+    if args.verify_public:
+        verify_public()
+        return
     if args.publish_only:
         publish()
         return

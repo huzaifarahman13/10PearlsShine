@@ -134,6 +134,9 @@ jobs:
           SH
           chmod 700 "$GIT_ASKPASS"
           python -m agentweather.dashboard --publish-only
+      - name: Verify the published forecast without credentials
+        if: steps.pages.outputs.enabled == 'true'
+        run: python -m agentweather.dashboard --verify-public
 
   drift-training:
     needs: ingest
