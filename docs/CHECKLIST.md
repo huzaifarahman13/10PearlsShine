@@ -1,6 +1,6 @@
 # AgentWeather delivery checklist
 
-Updated December 15, 2026. The submission deadline shown in the internship portal is January 11, 2027 at 11:59 PM.
+Updated December 16, 2026. The submission deadline shown in the internship portal is January 11, 2027 at 11:59 PM.
 
 ## Data and storage
 
@@ -38,7 +38,7 @@ Updated December 15, 2026. The submission deadline shown in the internship porta
 - [x] Rebuild the forecast snapshot from a fresh clone and isolated Python environment. Check public exports and tracked files for credential values.
 - [ ] Review remaining service quotas and repeat the release check before submission. Keep the source repository private until final release.
 - [x] Confirm an [unattended hourly run](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49216944472) succeeded. The [manual training run after the freshness fix](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49338363024) also passed.
-- [ ] Confirm the first successful scheduled training run after the freshness fix. The scheduled [hourly run #8](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49411371687) verified unattended dashboard publication. The subsequent gap in hourly runs is still under observation.
+- [x] Confirm the first successful scheduled training run after the freshness fix. [Scheduled training run #4](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49645031784) refreshed features, compared models and promoted SARIMAX as champion v5 on December 16 PKT.
 - [x] Add the public dashboard export and publish steps to the hourly workflow.
 - [x] Configure `DASHBOARD_PUBLISH_TOKEN` and confirm the 14 Dec 21:00 PKT origin reached the public site through [hourly run #7](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49345725962) and [Pages commit `01d5971`](https://github.com/huzaifarahman13/agentweather-islamabad/commit/01d5971).
 - [x] Verify that all four public dashboard views work on GitHub Pages and document how the deployment meets the dashboard requirement.
