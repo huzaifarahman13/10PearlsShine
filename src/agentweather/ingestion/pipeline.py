@@ -15,7 +15,7 @@ from agentweather.ingestion.impute import fill_short_weather_gaps
 from agentweather.sources import open_meteo, openweather
 from agentweather.sources.http import ProviderError
 from agentweather.storage.hopsworks import (
-    INGESTION_GROUP_VERSION, FeatureStoreConfigurationError, HopsworksStore,
+    INGESTION_GROUP_VERSION, FeatureStoreConfigurationError, HopsworksStore, read_query,
 )
 
 
@@ -71,9 +71,7 @@ class Batch:
                 continue
             since = int(rows.timestamp.min().timestamp() * 1000)
             # Ingestion time is always at or after a completed observation.
-            saved = group.filter(group["ingested_at_ms"] >= since).read(
-                read_options={"arrow_flight_config": {"timeout": 30}}
-            )
+            saved = read_query(group.filter(group["ingested_at_ms"] >= since))
             saved = saved.loc[saved.location_id == rows.location_id.iloc[0]]
             existing = pd.to_datetime(saved.timestamp, utc=True)
             frames.append(rows.loc[~rows.timestamp.isin(existing)].copy())

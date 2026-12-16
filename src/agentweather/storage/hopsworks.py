@@ -14,6 +14,25 @@ from agentweather.config import Settings
 INGESTION_GROUP_VERSION = 2
 
 
+def read_query(query):
+    """Retry transient Arrow Flight deadlines, including wrapped SDK exceptions."""
+    for attempt, timeout in enumerate((30, 60, 90)):
+        try:
+            return query.read(read_options={"arrow_flight_config": {"timeout": timeout}})
+        except Exception as exc:
+            cause = exc
+            while cause is not None:
+                if (isinstance(cause, TimeoutError)
+                        or type(cause).__name__ == "FlightTimedOutError"
+                        or "deadline exceeded" in str(cause).lower()):
+                    break
+                cause = cause.__cause__
+            if cause is None or attempt == 2:
+                raise
+            print("Hopsworks read timed out. Retrying with a longer deadline.", flush=True)
+            sleep(5 * (attempt + 1))
+
+
 @dataclass
 class PendingWrite:
     job: Any
@@ -137,7 +156,7 @@ class HopsworksStore:
 
     def read_frame(self, *, name: str, version: int = 1) -> pd.DataFrame:
         group = self.feature_store.get_feature_group(name=name, version=version)
-        return group.read(read_options={"arrow_flight_config": {"timeout": 30}})
+        return read_query(group)
 
 
 def _prepare_frame(frame: pd.DataFrame) -> pd.DataFrame:

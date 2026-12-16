@@ -7,10 +7,29 @@ import pandas as pd
 from agentweather.modeling.estimators import SarimaxForecast
 
 from agentweather.ingestion.pipeline import Batch
-from agentweather.storage.hopsworks import HopsworksStore, PendingWrite
+from agentweather.storage.hopsworks import HopsworksStore, PendingWrite, read_query
 
 
+@patch("builtins.print", new=lambda *args, **kwargs: None)
 class RecoveryTests(TestCase):
+    @patch("agentweather.storage.hopsworks.sleep")
+    def test_retry_wrapped_query_timeout(self, sleep):
+        query = MagicMock()
+        failure = RuntimeError("Feature store read failed")
+        failure.__cause__ = TimeoutError("Deadline Exceeded")
+        query.read.side_effect = [failure, "recovered"]
+        self.assertEqual(read_query(query), "recovered")
+        self.assertEqual(query.read.call_count, 2)
+        self.assertEqual(query.read.call_args.kwargs["read_options"]["arrow_flight_config"]["timeout"], 60)
+
+    @patch("agentweather.storage.hopsworks.sleep")
+    def test_stop_on_permanent_query_error(self, sleep):
+        query = MagicMock()
+        query.read.side_effect = ValueError("Invalid schema")
+        with self.assertRaises(ValueError):
+            read_query(query)
+        sleep.assert_not_called()
+
     def test_temperature_adjustment_never_uses_future_values(self):
         data = pd.DataFrame({"temperature_c": np.arange(48, dtype=float)})
         legacy = SarimaxForecast([np.zeros(6)], "UTC")

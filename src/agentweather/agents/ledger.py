@@ -6,7 +6,7 @@ from time import time_ns
 
 import pandas as pd
 
-from agentweather.storage.hopsworks import HopsworksStore
+from agentweather.storage.hopsworks import HopsworksStore, read_query
 
 
 GROUP = "agentweather_forecast_ledger"
@@ -19,14 +19,12 @@ def read_history(store: HopsworksStore, now: pd.Timestamp) -> pd.DataFrame:
         return pd.DataFrame()
     # 72 evaluation hours plus 24 lead hours and one extra day for delayed runs.
     since = int((now - pd.Timedelta(days=5)).timestamp() * 1000)
-    history = group.filter(group["origin_ms"] >= since).read(
-        read_options={"arrow_flight_config": {"timeout": 30}}
-    )
+    history = read_query(group.filter(group["origin_ms"] >= since))
     history = history.loc[history.location_id == CITY].copy()
     # A failed write may leave the latest commit temporarily invisible to a
     # filtered query. Check the ledger directly before resetting shared state.
     if not history.kind.eq("state").any() or history.origin_ms.max() < since + 4 * 86400000:
-        all_rows = group.read(read_options={"arrow_flight_config": {"timeout": 30}})
+        all_rows = read_query(group)
         history = all_rows.loc[(all_rows.location_id == CITY) & (all_rows.origin_ms >= since)].copy()
     for field in ("origin_utc", "target_utc"):
         history[field] = pd.to_datetime(history[field], utc=True)

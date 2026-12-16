@@ -40,7 +40,11 @@ jobs:
           HOPSWORKS_API_KEY: ${{ secrets.HOPSWORKS_API_KEY }}
           HOPSWORKS_PROJECT_NAME: ${{ vars.HOPSWORKS_PROJECT_NAME }}
           HOPSWORKS_HOST: ${{ vars.HOPSWORKS_HOST }}
-        run: agentweather-ingest hourly
+        run: |
+          agentweather-ingest hourly || {
+            sleep 20
+            agentweather-ingest hourly
+          }
       - name: Compare trained models to the current champion
         env:
           HOPSWORKS_API_KEY: ${{ secrets.HOPSWORKS_API_KEY }}
