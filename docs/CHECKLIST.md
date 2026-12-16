@@ -44,7 +44,7 @@ Updated December 16, 2026. The submission deadline shown in the internship porta
 - [x] Verify that all four public dashboard views work on GitHub Pages and document how the deployment meets the dashboard requirement.
 - [x] Verify [submission audit recovery](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49775139486). It published SARIMAX v5 for the December 16, 14:00 PKT origin. All four dashboard views worked without login.
 - [x] Recheck the public forecast on December 16 before release. SARIMAX v5 was serving the 14:00 PKT origin, about two hours old at the time of the check.
-- [ ] Make the finished repository accessible to evaluators.
+- [x] Make the [repository public](https://github.com/huzaifarahman13/10PearlsShine) and verify that evaluators can open the repository, report and dashboard without signing in.
 - [ ] Submit only the [GitHub repository URL](https://github.com/huzaifarahman13/10PearlsShine).
 
 ## Follow-up monitoring
