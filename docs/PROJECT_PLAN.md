@@ -8,7 +8,7 @@
 4. Train chronological models: SARIMAX/Prophet, Ridge/Random Forest, and LSTM. Compare to persistence (value 24 hours ago) with RMSE, MAE, R². Promote only if validation improves.
 5. Forecast with the promoted model; write to Hopsworks and a Forecast Ledger.
 6. Run LangGraph forecast, fixed-rule alert, weather report, and drift nodes with shared state. Log every forecast, agent failure, and drift event; record zero LLM calls when the optional provider is disabled.
-7. Serve the Streamlit dashboard; schedule ingestion hourly and training daily with GitHub Actions. Drift can request extra training.
+7. Serve the public dashboard on GitHub Pages and schedule ingestion hourly and training daily with GitHub Actions. Drift can request extra training.
 8. Publish the repository and dashboard; write the required report.
 
 ## Milestones

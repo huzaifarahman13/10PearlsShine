@@ -7,7 +7,7 @@ The pilot reads the version 2 Hopsworks feature groups. The weather and air qual
 | Candidate | How it forecasts the next 24 hours |
 | --- | --- |
 | Previous day | Looks up the raw reading exactly 24 hours before each target hour. |
-| SARIMAX | Fits a daily calendar pattern with an autoregressive residual for each target. The residual incorporates readings available at the forecast origin. New temperature fits blend the previous day's same-hour temperature with the daily curve shifted by the last 24 hours' mean anomaly. When the matching reading or at least 12 recent readings are unavailable, the original autoregressive forecast applies. Legacy bundles retain their original predictions. |
+| SARIMAX | Fits a daily calendar pattern with an autoregressive residual for each target. The residual incorporates readings available at the forecast origin. New temperature fits blend the previous day's same-hour temperature with the daily curve shifted by the last 24 hours' mean anomaly. When the matching reading or at least 12 recent readings are unavailable, the original autoregressive forecast applies. The v9 rain correction combines decaying probability and training wet-depth quartiles. v10 uses five prior matching hours for the UV median and a circular wind blend. Legacy bundles retain their original predictions. |
 | Ridge | Uses the current engineered row and fits a separate regularized regression for each target and horizon. |
 | LSTM | Reads the most recent 24 feature rows and predicts all targets for all 24 horizons together. A masked loss skips missing targets. Training runs on the CPU. |
 

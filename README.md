@@ -7,10 +7,10 @@ An internship project for an automated weather and air-quality forecasting syste
 Submit only the public [10PearlsShine repository URL](https://github.com/huzaifarahman13/10PearlsShine). The repository, report and dashboard are accessible without signing in.
 
 - **Public dashboard** · [Open AgentWeather Islamabad](https://huzaifarahman13.github.io/agentweather-islamabad/)
-- **Project report** · [PDF](reports/AgentWeather-Project-Report.pdf) · [Latest report with recovery and temperature validation](reports/PROJECT_REPORT.md)
+- **Project report** · [PDF](reports/AgentWeather-Project-Report.pdf) · [Markdown report](reports/PROJECT_REPORT.md)
 - **Forecasting system** · [Architecture](docs/ARCHITECTURE.md) · [Hourly ingestion and agents](.github/workflows/ingestion.yml) · [Daily and drift training](.github/workflows/training.yml)
 
-[Latest validation](reports/v7_validation.csv) · [v7 alert replay](reports/v7_alerts.csv) · [Progress checklist](docs/CHECKLIST.md) · [Agent guide](docs/AGENTS.md) · [Alert accuracy](reports/AGENT_RESULTS.md)
+[v10 validation](reports/v10_validation.csv) · [v10 alert replay](reports/v10_alerts.csv) · [Progress checklist](docs/CHECKLIST.md) · [Agent guide](docs/AGENTS.md) · [Alert accuracy](reports/AGENT_RESULTS.md)
 
 ## Dashboard
 

@@ -8,6 +8,8 @@ import numpy as np
 import pandas as pd
 
 from agentweather.agents.bulletin import RULES, rule_hours
+from agentweather.agents.outlook import segments
+from agentweather.dataset import HourlyData
 from agentweather.config import Settings
 from agentweather.dataset import METRICS, load_hourly
 from agentweather.modeling.common import HORIZON
@@ -36,13 +38,42 @@ def score_alerts(observed: pd.DataFrame, predicted: pd.DataFrame) -> pd.DataFram
     return pd.DataFrame(scores)
 
 
+def replay_issuance(model, window, origins, timezone):
+    """Measure the usual leads 2 through 25 with exactly the live input history."""
+    residuals = []
+    for i in origins:
+        if i < 119 or i + HORIZON + 1 >= len(window.observed):
+            continue
+        inputs = HourlyData(window.features.iloc[i-119:i+1], window.observed.iloc[i-119:i+1])
+        truth = window.observed.iloc[i+2:i+2+HORIZON]
+        forecast = pd.concat([frame.iloc[part] for _, frame, part in
+                              segments(model, inputs, truth.index[0], timezone)])
+        if not forecast.index.equals(truth.index):
+            raise ValueError("Issued forecast does not match expected timestamps.")
+        errors = forecast - truth
+        errors["wind_direction_deg"] = (errors.wind_direction_deg + 180) % 360 - 180
+        residuals.append(errors[list(METRICS)].to_numpy())
+    if not residuals:
+        raise ValueError("No complete 120-hour input and 25-hour evaluation window.")
+    errors = np.stack(residuals)
+    return pd.DataFrame({
+        "metric": list(METRICS),
+        "n": np.isfinite(errors).sum(axis=(0, 1)),
+        "rmse": np.sqrt(np.nanmean(errors**2, axis=(0, 1))),
+        "mae": np.nanmean(abs(errors), axis=(0, 1)),
+        "tail_rmse": np.sqrt(np.nanmean(errors[:, -1, :]**2, axis=0)),
+    })
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=Path("reports/generated/alert_replay.csv"))
+    parser.add_argument("--issuance", type=Path, help="Also export a replay of future-only issuance.")
+    parser.add_argument("--version", type=int, help="Replay a specific registered champion.")
     args = parser.parse_args()
     settings = Settings.from_env()
     store = HopsworksStore.connect(settings)
-    champion = load_champion(store)
+    champion = load_champion(store, args.version)
     if champion is None:
         raise RuntimeError("No registered champion to replay.")
     start, split, end = (pd.Timestamp(champion.manifest[key])
@@ -63,6 +94,10 @@ def main() -> None:
     print(scores.to_string(index=False))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     scores.to_csv(args.output, index=False, float_format="%.4f")
+    if args.issuance:
+        args.issuance.parent.mkdir(parents=True, exist_ok=True)
+        replay_issuance(champion.model, window, origins, settings.city_timezone).to_csv(
+            args.issuance, index=False, float_format="%.6f")
 
 
 if __name__ == "__main__":

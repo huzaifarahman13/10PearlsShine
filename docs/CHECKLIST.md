@@ -4,7 +4,7 @@ Updated December 17, 2026. The submission deadline shown in the internship porta
 
 ## Data and storage
 
-- [x] Set up the private repository, ignored local credentials and Actions secrets.
+- [x] Set up the repository (now public), ignored local credentials and Actions secrets.
 - [x] Collect hourly Islamabad weather, air quality and pollutants using Open-Meteo and OpenWeather.
 - [x] Align UTC timestamps, flag missing data, fill short gaps with past values and engineer local time, change and rolling features.
 - [x] Store raw records and derived features in Hopsworks and backfill four weeks with the same pipeline.
@@ -51,8 +51,12 @@ Updated December 17, 2026. The submission deadline shown in the internship porta
 - [x] Verify the [GitHub backup trigger](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/50072287964) dispatched [ingestion, publication and drift training](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/50072311349). The run repaired six hours and verified the public forecast. The [repeat check](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/50074073880) skipped duplicate processing.
 - [x] Pass all 22 local tests, including the UTC hour rollover regression.
 - [x] Confirm the [timer restarted automatically](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/50077957680) and [published the next hour](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/50083712173). The public forecast advanced from 18:00 to 19:00 PKT on December 17 with all 192 values.
+- [x] Run 29 automated checks, including late-target exclusion, repeated forecasts, editor validation, extreme rainfall and causal UV profiles.
+- [x] Evaluate [future-only issuance](../reports/issuance_replay.csv) at 144 rolling origins and verify live error scoring on 32 distinct target hours per field.
+- [x] Implement the optional Groq editor with validated ordering and a tested fallback. Live provider verification requires a configured key.
+- [x] Verify [v10 registration](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/50125205619) and compare [alert replay results](../reports/v10_alerts.csv) with the same v9 holdout.
 - [ ] Submit only the [GitHub repository URL](https://github.com/huzaifarahman13/10PearlsShine).
 
 ## Follow-up monitoring
 
-Review model error when at least 24 forecast and observation hours match per metric. Expand alert evaluation when live data include hazards absent from the winter pilot. See the [monitoring and release guide](INGESTION_RUNBOOK.md#monitoring-and-release).
+The mixed-lead monitor is active. Review the separate +24-hour check once 24 genuine pairs mature in its 72-hour window. Expand alert evaluation when live data include hazards absent from the winter pilot. See the [monitoring and release guide](INGESTION_RUNBOOK.md#monitoring-and-release).

@@ -7,17 +7,17 @@
 - Hopsworks stores raw/normalized/features, operational logs, and registered models.
 - Training uses chronological splits, required model families, a persistence baseline, and validation-gated promotion.
 - LangGraph runs forecast, alert, weather report, and drift nodes against shared state.
-- Streamlit reads stored forecasts, alerts, report, EDA/explanation artifacts, drift events, and failed-call records.
+- GitHub Pages serves the public dashboard. The Python exporter reads the forecast ledger and matching registry version and publishes summaries, charts and explanations.
 - GitHub Actions schedules hourly ingestion and daily training; drift requests an additional run.
 
 ## Scheduled flow
 
-Hourly Actions -> Weather and AQI APIs -> Normalize and align -> Features in Hopsworks -> Forecast node -> Forecast Ledger -> Alert node -> Weather report node.
-The Alert and Forecast nodes also pass current observations to the Drift node. When drift crosses a threshold, the Drift node requests extra training. A daily training job compares candidate models with the baseline, then registers and promotes only on validation improvement.
+Hourly Actions -> Weather and AQI APIs -> Normalize and align -> Features in Hopsworks -> Forecast node -> Alert node -> Weather report node -> Drift node -> Forecast Ledger -> Pages.
+The Drift node uses real observations and previously issued predictions. When drift crosses a threshold, the Drift node requests extra training. A daily training job compares candidate models with the baseline, then registers and promotes only on validation improvement.
 
 ## Resilience
 
-Record provider errors and retry with bounded backoff. Apply documented imputation and quality flags. Hazard decisions use fixed thresholds. Reports and alert wording use deterministic templates, so no hosted LLM is required. Log unavailable models or feature data and retain the last usable forecast when appropriate.
+Record provider errors and retry with bounded backoff. Apply documented imputation and quality flags. Hazard decisions use fixed thresholds. An optional Groq editor can order the validated sentences of the deterministic bulletin. Alerts always use fixed rules. Log unavailable models or feature data and retain the last usable forecast when appropriate.
 
 ## Implementation decisions and open items
 
