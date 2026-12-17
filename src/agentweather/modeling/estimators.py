@@ -49,6 +49,21 @@ class SarimaxForecast:
         return np.where(np.isfinite(adjustment), adjustment, residual)
 
     rain_centers: tuple | None = None
+    recent_profile: bool = False
+
+    def profile(self, values, origins, channel, fallback):
+        """Use the last five matching hours only. Compass channels are unit-vector components."""
+        if not self.recent_profile or channel not in (5, 7, 8):
+            return fallback
+        indices = target_hours(origins)[..., None] - 24 * np.arange(1, 6)
+        past = np.where(indices >= 0, values[np.maximum(indices, 0)], np.nan)
+        import warnings
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            estimate = (np.nanmedian if channel == 5 else np.nanmean)(past, axis=-1)
+        if channel != 5:
+            estimate = (estimate + fallback) / 2
+        return np.where(np.isfinite(past).sum(axis=-1) >= 3, estimate, fallback)
 
     def rain_curve(self, history, origins, field):
         """Shrink recent wet spells toward training climate, without fitting a daily storm cycle."""
@@ -78,7 +93,7 @@ class SarimaxForecast:
         depth = float(wet.quantile(0.25)) if len(wet) else 0.
         probability = float(train.rain_probability_pct.mean())
         centers = (depth * probability / 100, probability, depth, float(wet.quantile(0.75)) if len(wet) else 0.)
-        return cls(params, timezone, adapt_temperature=True, rain_centers=centers)
+        return cls(params, timezone, adapt_temperature=True, rain_centers=centers, recent_profile=True)
 
     def predict(self, data: HourlyData, origins: np.ndarray) -> np.ndarray:
         # With an AR(1) residual the h-step forecast is the calendar mean plus
@@ -99,7 +114,7 @@ class SarimaxForecast:
             residual = state[:, None] * (phi ** LEADS)
             if len(output) == history.columns.get_loc("temperature_c"):
                 residual = self.adjust_temperature(history, origins, design, residual)
-            output.append(future_mean + residual)
+            output.append(self.profile(values, origins, len(output), future_mean + residual))
         return decode(np.stack(output, axis=-1))
 
 

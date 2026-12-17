@@ -40,6 +40,13 @@ def explain(champion, data, forecast):
         residual[:, temp] = model.adjust_temperature(
             history, np.array([len(history) - 1]), x, residual[None, :, temp]
         )[0]
+        if model.recent_profile:
+            encoded = encode(history.to_numpy())
+            for channel in (5, 7, 8):
+                direct = calendar[:, channel] + residual[:, channel]
+                revised = model.profile(encoded[:, channel], np.array([len(history)-1]),
+                                        channel, direct[None, :])[0]
+                residual[:, channel] += revised - direct
         if model.rain_centers is not None:
             for i, center in enumerate(model.rain_centers[:2], 2):
                 base[:, i] = calendar[:, i] = center
