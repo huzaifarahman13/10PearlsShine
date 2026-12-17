@@ -24,7 +24,7 @@ def _distance(reference: np.ndarray, live: np.ndarray, metric: str) -> float:
     return max(ks(fn(np.deg2rad(reference)), fn(np.deg2rad(live))) for fn in (np.sin, np.cos))
 
 
-def _matured(history, version, observed, reference):
+def _matured(history, version, observed, reference, mixed=False):
     """Pair each observed target with the issuing model's own expected error."""
     estimates = pd.DataFrame(index=observed.index, columns=list(METRICS), dtype=float)
     expected = estimates.copy()
@@ -33,9 +33,26 @@ def _matured(history, version, observed, reference):
     rows = history.loc[
         history.kind.eq("forecast") & history.horizon.eq(24) & history.target_utc.isin(observed.index)
     ]
-    for row in rows.sort_values("model_version").itertuples():
+    legacy = {}
+    if mixed:
+        from pathlib import Path
+        from agentweather.modeling.registry import lead_errors
+        rows = history.loc[history.kind.eq("forecast") & history.horizon.between(1, 24)
+                           & history.target_utc.isin(observed.index)]
+        for old in (7, 8):
+            path = Path(f"reports/v{old}_horizons.csv")
+            if path.exists() and rows.model_version.eq(old).any():
+                legacy[old] = lead_errors(path)
+    # Take the most recently issued eligible prediction per distinct observed hour.
+    order = "written_at_ms" if "written_at_ms" in rows else "model_version"
+    for row in rows.sort_values(order).itertuples():
+        if getattr(row, "written_at_ms", 0) >= row.target_utc.timestamp() * 1000:
+            continue
         usual = json.loads(getattr(row, "payload", "{}")).get("validation_rmse")
-        if usual is None and row.model_version == version:
+        if mixed and usual is None:
+            lookup = reference.get("lead_rmse", {}) if row.model_version == version else legacy.get(row.model_version, {})
+            usual = lookup.get((row.horizon, row.metric))
+        if usual is None and row.model_version == version and row.horizon == 24:
             # Legacy rows don't contain a reference. Never assign another model's error to them.
             usual = reference["rmse_24h"].get(row.metric)
         if usual is not None:
@@ -53,16 +70,25 @@ def check_drift(data: HourlyData, history: pd.DataFrame, version: int, reference
         training = np.asarray(reference["features"][metric])
         distance = _distance(training, live, metric) if min(len(training), len(live)) >= 48 else None
         checks.append(_check("data", metric, len(live), distance, DATA_THRESHOLD))
-        errors = (estimates[metric] - observed[metric]).dropna()
-        residuals = errors.to_numpy()
-        if metric == "wind_direction_deg":
-            residuals = (residuals + 180) % 360 - 180
-        paired = expected.loc[errors.index, metric].to_numpy()
-        usual = float(np.sqrt(np.mean(paired ** 2))) if len(paired) else reference["rmse_24h"].get(metric)
-        threshold = None if usual is None else ERROR_MULTIPLIER * usual
-        rmse = float(np.sqrt(np.mean(residuals ** 2))) if len(residuals) >= 24 else None
-        checks.append(_check("model", metric, len(residuals), rmse, threshold))
+        checks.append(_error_check("model", metric, estimates, observed, expected,
+                                   reference["rmse_24h"].get(metric)))
+    if reference.get("lead_rmse") and "written_at_ms" in history:
+        estimates, expected = _matured(history, version, observed, reference, mixed=True)
+        for metric in METRICS:
+            checks.append(_error_check("mixed", metric, estimates, observed, expected, None))
     return checks
+
+
+def _error_check(kind, metric, estimates, observed, expected, fallback):
+    errors = (estimates[metric] - observed[metric]).dropna()
+    residuals = errors.to_numpy()
+    if metric == "wind_direction_deg":
+        residuals = (residuals + 180) % 360 - 180
+    paired = expected.loc[errors.index, metric].to_numpy()
+    usual = float(np.sqrt(np.mean(paired ** 2))) if len(paired) else fallback
+    threshold = None if usual is None else ERROR_MULTIPLIER * usual
+    rmse = float(np.sqrt(np.mean(residuals ** 2))) if len(residuals) >= 24 else None
+    return _check(kind, metric, len(residuals), rmse, threshold)
 
 
 def _check(kind, metric, n, score, threshold):

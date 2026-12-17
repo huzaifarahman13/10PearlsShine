@@ -22,7 +22,7 @@ const time = (v, day = true) =>
     minute: "2-digit",
     hourCycle: "h23",
   });
-const times = d.values.map((_, i) => Date.parse(d.origin) + 3600000 * (i + 1));
+const times = d.values.map((_, i) => (d.start ? Date.parse(d.start) : Date.parse(d.origin) + 3600000) + 3600000 * i);
 const paths = [
   "M3 8h12a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h6a3 3 0 1 1-3 3",
   "M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0M12 8v10M18 5h3M18 9h2",
@@ -111,7 +111,7 @@ function render() {
         `<a href="#${k}" class="${k === page ? "active" : ""}">${v}</a>`,
     )
     .join("");
-  const late = Date.now() - Date.parse(d.origin) > 3 * 3600000;
+  const late = Date.now() >= times[0];
   $("status").innerHTML =
     `<div class="row"><span class="${late ? "late" : ""}">${late ? "Older forecast · " + time(d.origin) + " origin · Published " : '<i class="dot"></i>Published '}${time(d.published)} PKT</span><span>${d.model} v${d.version} · 24 hours</span></div>`;
   $("app").innerHTML = { forecast, activity, insights, monitor }[page]();
@@ -138,7 +138,7 @@ function forecast() {
     ["PKT", ...names],
     d.values.map((r, j) => [time(times[j]), ...r.map((x, i) => val(i, x))]),
   )}</details></section></div>
-<section class="panel"><div class="eyebrow">Weather desk · ${time(Date.parse(d.report.origin_utc) + 3600000)}</div><h2>Islamabad briefing</h2><p>${esc(d.report.text).replace("elevated uv", "elevated UV")}</p><a href="#activity" class="tag">View advisories ↗</a></section></div>`;
+<section class="panel"><div class="eyebrow">Weather desk · ${time(d.report.start || Date.parse(d.report.origin_utc) + 3600000)}</div><h2>Islamabad briefing</h2><p>${esc(d.report.text).replace("elevated uv", "elevated UV")}</p><a href="#activity" class="tag">View advisories ↗</a></section></div>`;
 }
 function scrub() {
   return (
@@ -254,7 +254,7 @@ ${d.alerts.map((a) => `<div class="notice"><h3>${esc(a.title)}</h3><p>${esc(a.ad
     })
     .join(
       "",
-    )}<p class="note">192 values · ${d.alerts.length} alerts · ${d.agents.reduce((a, b) => a + b.llm_calls, 0)} LLM calls</p><p>Bulletins use a template. The weather desk refreshes the report daily and when a new alert appears.</p><a href="#monitor">Drift and failures ↗</a></section></div>`;
+    )}<p class="note">192 values · ${d.alerts.length} alerts · ${d.agents.reduce((a, b) => a + b.llm_calls, 0)} LLM calls</p><p>Bulletin editor · ${esc(d.report.editor || "template")}. The weather desk refreshes the report daily and when a new alert appears.</p><a href="#monitor">Drift and failures ↗</a></section></div>`;
 }
 function insights() {
   let m = d.eda[metric],
@@ -271,6 +271,9 @@ function insights() {
         "</details>"
       : "<small>Wind direction uses a circular mean.</small>"
   }</section></div>
+${d.validation?.length ? `<section class="panel"><h2>Deployed model · ${d.model} v${d.version}</h2>
+<p>${names[metric]} · Validation ending ${time(d.validation_end)} PKT · Direct leads 1–24 h</p>
+${table(["RMSE","MAE","R²","Pairs"], d.validation.filter(s => s.metric === fields[metric]).map(s => [fmt(s.rmse,3),fmt(s.mae,3),fmt(s.r2,3),s.n]))}</section>` : ""}
 <section class="panel"><h2>Model comparison · Pilot week</h2><p>6–12 December 2026 · ${names[metric]}. Lower RMSE and MAE indicate smaller errors. Higher R² indicates a better fit.</p>${table(
     ["Model", "RMSE", "MAE", "R²", "Pairs"],
     d.scores
@@ -308,7 +311,7 @@ function explanation() {
 function monitor() {
   const ev = d.events.filter((e) => e.kind === "drift"),
     fail = d.events.filter((e) => e.kind === "failure");
-  return `<h1>Monitoring</h1><section class="panel"><div class="row"><h2>Latest drift checks</h2><select id="type" aria-label="Drift type"><option value="data">Input data</option><option value="model">Forecast error</option></select></div><div id="checks"></div></section>
+  return `<h1>Monitoring</h1><section class="panel"><div class="row"><h2>Latest drift checks</h2><select id="type" aria-label="Drift type"><option value="data">Input data</option><option value="mixed">Live error · all direct leads</option><option value="model">Forecast error · +24 h</option></select></div><div id="checks"></div></section>
 <section class="panel"><h2>Drift history · Last five days</h2>${
     ev.length
       ? table(
@@ -330,7 +333,7 @@ function monitor() {
           ["PKT", "Agent", "Error", "Fallback"],
           fail.map((e) => [time(e.time), e.agent, e.error_type, e.fallback]),
         )
-      : "No failed calls recorded. The scheduled agents run without a hosted LLM."
+      : "No failed calls recorded in the recent ledger."
   }</section>`;
 }
 function checks() {
@@ -339,7 +342,8 @@ function checks() {
     "<p>" +
     (k === "data"
       ? "Compare the last 72 hours with training data. Each field needs 48 readings. A distance above 0.40 flags a shift."
-      : "Compare +24h errors with 1.5 times the usual validation RMSE. Each metric needs 24 matched hours in the last 72. Only forecasts issued 24 hours in advance count.") +
+      : k === "mixed" ? "Latest eligible forecast per observed hour, issued before its target. Compare 24 or more distinct hours with 1.5 times the pooled validation RMSE for the matching versions and leads."
+      : "Compare +24h errors with 1.5 times the usual validation RMSE. Each metric needs 24 matched hours in the last 72. Lead is measured from the last completed input hour.") +
     "</p>" +
     table(
       ["Metric", "Hours", "Score", "Limit", "Status"],

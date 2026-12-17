@@ -35,7 +35,7 @@ jobs:
                       text = response.read(1000000).decode().strip()
                   data = json.loads(text.removeprefix("window.outlook=").removesuffix(";"))
                   hour = dt.datetime.now(dt.timezone.utc).replace(minute=0, second=0, microsecond=0)
-                  needed = dt.datetime.fromisoformat(data["origin"]) != hour - dt.timedelta(hours=1)
+                  needed = not data.get("start") or dt.datetime.fromisoformat(data["origin"]) != hour - dt.timedelta(hours=1)
               except Exception:
                   print("::warning::Could not verify public freshness. Running ingestion.")
           print("Update needed", needed)
@@ -84,6 +84,7 @@ jobs:
       - name: Forecast, check hazards, report and monitor drift
         id: agents
         env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           HOPSWORKS_API_KEY: ${{ secrets.HOPSWORKS_API_KEY }}
           HOPSWORKS_PROJECT_NAME: ${{ vars.HOPSWORKS_PROJECT_NAME }}
           HOPSWORKS_HOST: ${{ vars.HOPSWORKS_HOST }}

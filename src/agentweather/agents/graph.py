@@ -6,7 +6,7 @@ from time import perf_counter
 from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
-import numpy as np
+from agentweather.agents.outlook import segments
 import pandas as pd
 
 from agentweather.agents.bulletin import alerts_for, write_report
@@ -27,7 +27,13 @@ class State(TypedDict, total=False):
 
 
 def _optional_writer(writer: Callable[[str], str], fallback: str, ledger: Ledger) -> str:
-    prompt = "Write one short weather bulletin. Preserve the figures and advisory disclaimer. " + fallback
+    # Editorial ordering is constrained so an LLM cannot change facts or safety advice.
+    sentences = fallback.split(". ")
+    prompt = ("Edit this Islamabad weather bulletin for newsworthiness. Keep the lead and "
+              "disclaimer fixed. Order the five middle facts by importance, most relevant "
+              "to the flagged hazards first. Reply with only five space-separated indices "
+              "using 1 through 5 once each. Lead: " + sentences[0] + " Facts: " +
+              " ".join(f"{i}. {fact}." for i, fact in enumerate(sentences[1:6], 1)))
     started = perf_counter()
     response = ""
     failure = None
@@ -36,6 +42,10 @@ def _optional_writer(writer: Callable[[str], str], fallback: str, ledger: Ledger
         if not isinstance(response, str) or not response.strip():
             response = ""
             raise ValueError("Empty bulletin")
+        order = response.strip().split()
+        if sorted(order) != list("12345"):
+            raise ValueError("Invalid editorial order")
+        edited = ". ".join([sentences[0], *(sentences[int(i)] for i in order), *sentences[6:]])
     except Exception as exc:
         failure = type(exc).__name__
     record = {"agent": "weather_report", "prompt": prompt, "response": response,
@@ -46,21 +56,20 @@ def _optional_writer(writer: Callable[[str], str], fallback: str, ledger: Ledger
     if failure:
         ledger.log("failure", f"writer_{ledger.written}", record)
         return fallback
-    return response
+    return edited
 
 
 def build_graph(data: HourlyData, champion: Champion, history: pd.DataFrame, ledger: Ledger,
-                timezone: str, training_enabled: bool, writer: Callable[[str], str] | None = None):
+                timezone: str, training_enabled: bool, writer: Callable[[str], str] | None = None, start=None):
     """Keep SDK handles and credentials out of shared LangGraph state."""
     origin = data.features.index[-1]
-    targets = pd.date_range(origin + pd.Timedelta(hours=1), periods=HORIZON, freq="h")
+    targets = pd.date_range(start or origin + pd.Timedelta(hours=1), periods=HORIZON, freq="h")
 
     def forecast_agent(state: State):
-        y = champion.model.predict(data, np.array([len(data.features) - 1]))
-        if y.shape != (1, HORIZON, len(METRICS)) or not np.isfinite(y).all():
-            raise ValueError("Incomplete forecast from the registered model.")
-        frame = pd.DataFrame(y[0], index=targets, columns=list(METRICS))
-        ledger.forecasts(frame, (champion.monitoring or {}).get("rmse_24h", {}))
+        frame = pd.concat([block.iloc[part] for _, block, part in
+                           segments(champion.model, data, targets[0], timezone)])
+        ledger.forecasts(frame, (champion.monitoring or {}).get("rmse_24h", {}),
+                         (champion.monitoring or {}).get("lead_rmse", {}))
         return {"forecast": frame}
 
     def alert_agent(state: State):
@@ -81,7 +90,8 @@ def build_graph(data: HourlyData, champion: Champion, history: pd.DataFrame, led
         same_alerts = set(state["previous"].get("active_alerts", [])) == {
             alert["code"] for alert in state["alerts"]
         }
-        if (prior.get("local_day") == day and same_alerts
+        if (prior.get("local_day") == day and same_alerts and prior.get("start")
+                and (writer is None or prior.get("editor") == "Groq")
                 and origin - previous_origin < pd.Timedelta(hours=12)):
             return {"report": prior}
         text = write_report(state["forecast"], state["alerts"], timezone)
@@ -91,7 +101,9 @@ def build_graph(data: HourlyData, champion: Champion, history: pd.DataFrame, led
                   "daily" if prior.get("local_day") != day else
                   "cleared_alert" if not same_alerts else "refresh")
         report = {"local_day": day, "origin_utc": origin.isoformat(), "text": text,
-                  "reason": reason}
+                  "start": targets[0].isoformat(),
+                  "editor": "Groq" if writer and not any(row["kind"] == "failure" for row in ledger.rows)
+                  else "template", "reason": reason}
         ledger.log("report", "bulletin", report)
         return {"report": report}
 
@@ -145,10 +157,11 @@ def build_graph(data: HourlyData, champion: Champion, history: pd.DataFrame, led
 
 
 def run_graph(data: HourlyData, champion: Champion, history: pd.DataFrame, ledger: Ledger,
-              previous: dict, timezone: str, training_enabled: bool, writer=None) -> State:
-    graph = build_graph(data, champion, history, ledger, timezone, training_enabled, writer)
+              previous: dict, timezone: str, training_enabled: bool, writer=None, start=None) -> State:
+    graph = build_graph(data, champion, history, ledger, timezone, training_enabled, writer, start)
     state = graph.invoke({"previous": previous})
     ledger.log("state", "shared", {
+        "forecast_start": state["forecast"].index[0].isoformat(),
         "origin_utc": ledger.origin.isoformat(), "version": champion.version,
         "previous_origin_utc": previous.get("origin_utc"),
         "active_alerts": [a["code"] for a in state["alerts"]],

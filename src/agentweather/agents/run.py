@@ -9,6 +9,8 @@ from pathlib import Path
 import pandas as pd
 
 from agentweather.agents.graph import run_graph
+from agentweather.agents.outlook import window_start
+from agentweather.agents.writer import groq_writer
 from agentweather.agents.ledger import CITY, Ledger, previous_state, read_history
 from agentweather.config import Settings
 from agentweather.dataset import expected_origin, latest_window
@@ -58,14 +60,19 @@ def execute(store: HopsworksStore, settings: Settings, *, dry_run: bool, trainin
         champion.monitoring = _pilot_reference(store, champion)
     history = read_history(store, now)
     previous = previous_state(history)
-    if previous and pd.Timestamp(previous["origin_utc"]) >= origin and not dry_run:
+    # Reissue legacy snapshots once without replacing their original ledger records.
+    legacy = (require_current and previous and pd.Timestamp(previous["origin_utc"]) == origin
+              and not previous.get("forecast_start"))
+    if previous and pd.Timestamp(previous["origin_utc"]) >= origin and not dry_run and not legacy:
         _summary(f"Already forecast through the latest input hour {origin}. No duplicate run.")
         _output(False)
         return
     ledger = Ledger(origin, champion.version, champion.family)
     try:
         state = run_graph(data, champion, history, ledger, previous, settings.city_timezone,
-                          training_enabled and not dry_run)
+                          training_enabled and not dry_run,
+                          writer=groq_writer if os.getenv("GROQ_API_KEY") and not dry_run else None,
+                          start=window_start(origin, pd.Timestamp.now(tz="UTC")))
     except Exception:
         if ledger.rows and not dry_run:
             ledger.save(store)

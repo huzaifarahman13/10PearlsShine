@@ -53,18 +53,21 @@ class Ledger:
             "location_id": CITY, "origin_utc": self.origin, "origin_ms": origin_ms,
             "target_utc": self.origin + pd.Timedelta(hours=horizon), "horizon": horizon,
             "model_version": self.version, "family": self.family, "metric": metric,
-            "kind": kind, "event_id": f"{origin_ms}_{self.version}_{kind}_{key}",
+            "kind": kind, "event_id": f"{origin_ms}_{self.version}_{self.written}_{kind}_{key}",
             "value": float(value) if value is not None else float("nan"),
             "payload": json.dumps(payload, allow_nan=False, separators=(",", ":")),
             "written_at_ms": self.written,
         })
 
-    def forecasts(self, forecast: pd.DataFrame, rmse_24h: dict) -> None:
-        for horizon, (_, row) in enumerate(forecast.iterrows(), 1):
+    def forecasts(self, forecast: pd.DataFrame, rmse_24h: dict, references=None) -> None:
+        for timestamp, row in forecast.iterrows():
+            horizon = int((timestamp - self.origin) / pd.Timedelta(hours=1))
             for metric, value in row.items():
                 # A promotion can happen before an observation arrives for this target.
                 payload = {"status": "ok"}
-                if horizon == 24:
+                if references and (horizon, metric) in references:
+                    payload["validation_rmse"] = references[horizon, metric]
+                elif horizon == 24:
                     payload["validation_rmse"] = rmse_24h.get(metric)
                 self.log("forecast", f"{horizon}_{metric}", payload, metric=metric, horizon=horizon, value=value)
 

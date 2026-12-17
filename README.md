@@ -14,7 +14,7 @@ Submit only the public [10PearlsShine repository URL](https://github.com/huzaifa
 
 ## Dashboard
 
-Use the hour slider or select a point on the chart to explore all 24 hours. Switch between audience advisories in Agent activity. Insights shows model explanations, historical charts and pilot scores. Monitoring separates feature changes, forecast errors and failed calls.
+Use the hour slider or select a point on the chart to explore all 24 hours. Switch between audience advisories in Agent activity. Insights shows model explanations, historical charts, registered model validation and pilot scores. Monitoring separates feature changes, forecast errors and failed calls. The live monitor scores the latest eligible direct forecast per distinct target hour. A separate +24 h monitor waits for 24 matching observations. Both compare against version-specific validation RMSE.
 
 The public site shows the last published snapshot. The hourly workflow writes to Hopsworks and publishes the snapshot when its [dashboard credential](docs/INGESTION_RUNBOOK.md#dashboard-publishing) is configured. To rebuild the dashboard locally, use Python 3.12 from the project root with the environment configured as below.
 
@@ -47,7 +47,7 @@ Publication includes only the HTML, CSS, JavaScript, generated outlook and three
 - Open-Meteo for hourly weather and historical weather; OpenWeather Free Air Pollution API for AQI.
 - Hopsworks Free for the Feature Store and Model Registry, subject to its free quota.
 - statsmodels SARIMAX, scikit-learn Ridge, and CPU PyTorch LSTM for different model families.
-- LangGraph for the four-agent workflow. Alerts and reports use fixed rules and deterministic text without a hosted LLM.
+- LangGraph for the four-agent workflow. Rules determine alerts. An optional Groq editor orders verified bulletin facts. Without a key or on error the complete template still runs. To enable it, save a free-tier key as the Actions secret `GROQ_API_KEY`. Never commit it.
 - Grouped Shapley contributions for explanations, GitHub Pages for the interactive dashboard and GitHub Actions for scheduled runs.
 - Git and GitHub for version control. AQICN storage is deferred until its data-use terms are confirmed.
 

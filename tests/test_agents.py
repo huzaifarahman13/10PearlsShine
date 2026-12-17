@@ -39,6 +39,45 @@ class AgentTests(TestCase):
         return run_graph(self.data, self.model, pd.DataFrame(), self.ledger, previous or {},
                          "Asia/Karachi", True, writer)
 
+    def test_future_window_preserves_direct_leads_and_actual_times(self):
+        from agentweather.agents.outlook import window_start
+        self.values[:, 1] = np.arange(24)
+        now = self.origin + pd.Timedelta(minutes=118)
+        start = window_start(self.origin, now)
+        state = run_graph(self.data, self.model, pd.DataFrame(), self.ledger, {},
+                          "Asia/Karachi", False, start=start)
+        rows = pd.DataFrame(self.ledger.rows)
+        forecasts = rows[rows.kind == "forecast"]
+        self.assertEqual(len(forecasts), 192)
+        self.assertEqual(forecasts.horizon.unique().tolist(), list(range(3, 27)))
+        self.assertTrue((forecasts.target_utc > now).all())
+        self.assertEqual(state["forecast"].temperature_c.tolist(), list(range(2, 24)) + [22, 23])
+        self.assertEqual(len(self.data.observed), 120)
+
+    def test_editor_reorders_facts_without_changing_them(self):
+        report = self.run_agents(writer=lambda _: "5 4 3 2 1")["report"]
+        self.assertEqual(report["editor"], "Groq")
+        self.assertLess(report["text"].index("Peak UV"), report["text"].index("Temperatures"))
+        self.assertIn("Check official local advisories", report["text"])
+
+    def test_untrusted_editor_output_is_logged_and_discarded(self):
+        report = self.run_agents(writer=lambda _: "invented temperature")["report"]
+        self.assertNotIn("invented", report["text"])
+        self.assertEqual(report["editor"], "template")
+        self.assertTrue(any(r["kind"] == "failure" and "invented" in r["payload"]
+                            for r in self.ledger.rows))
+
+    def test_live_errors_exclude_late_and_duplicate_forecasts(self):
+        self.reference["lead_rmse"] = {(2, "temperature_c"): 1., (3, "temperature_c"): 1.}
+        rows = pd.DataFrame([
+            dict(kind="forecast", model_version=2, target_utc=t, horizon=lead, value=value,
+                 metric="temperature_c", written_at_ms=int(t.timestamp()*1000) - delta)
+            for t in self.hours[-24:] for lead, value, delta in [(3, 8, 5000), (2, 1, 2000), (2, 99, 0)]
+        ])
+        checks = check_drift(self.data, rows, 2, self.reference)
+        result = next(c for c in checks if c["drift_type"] == "mixed" and c["metric"] == "temperature_c")
+        self.assertEqual((result["n"], result["score"], result["threshold"]), (24, 1., 1.5))
+
     def test_all_alerts_and_three_audiences_at_boundary(self):
         state = self.run_agents()
         self.assertEqual(set(state["new_alerts"]), {"heat", "rain", "wind", "humidity", "air", "uv"})

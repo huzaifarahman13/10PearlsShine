@@ -74,6 +74,8 @@ def build(rows, champion, data, output):
     state = previous_state(rows)
     origin = pd.Timestamp(state["origin_utc"])
     current = rows[(rows.origin_utc == origin) & (rows.model_version == state["version"])]
+    completed = current.loc[current.kind == "state", "written_at_ms"].max()
+    current = current[current.written_at_ms == completed]
     forecast = current[current.kind == "forecast"].pivot(
         index="target_utc", columns="metric", values="value").sort_index()[list(METRICS)]
     if len(forecast) != 24 or not np.isfinite(forecast.values).all():
@@ -89,14 +91,27 @@ def build(rows, champion, data, output):
             k: event[k] for k in ("metric", "drift_type", "score", "threshold", "action",
                                     "agent", "error_type", "fallback") if k in event}))
     same = champion.version == state["version"] and data.features.index[-1] == origin
+    explanation = None
+    if same:
+        from agentweather.agents.outlook import segments
+        parts = []
+        for inputs, block, selection in segments(champion.model, data, forecast.index[0], "Asia/Karachi"):
+            if not np.allclose(block.iloc[selection], forecast.loc[block.index[selection]], atol=0.0001):
+                raise ValueError("Issued values differ from reconstructed forecast.")
+            explanation = explain(champion, inputs, block)
+            parts.extend(explanation["parts"][selection])
+        explanation["parts"] = parts
     snapshot = {
+        "start": forecast.index[0].isoformat(),
+        "validation": getattr(champion, "manifest", {}).get("validation", []),
+        "validation_end": getattr(champion, "manifest", {}).get("validation_end_utc"),
         "origin": origin.isoformat(), "published": int(current.written_at_ms.max()),
         "model": current.iloc[0].family.upper(), "version": state["version"],
         "fields": METRICS, "values": forecast.round(6).values.tolist(),
         "report": state["report"], "alerts": records("alert"), "checks": checks, "events": details,
         "agents": [{k: a[k] for k in ("agent", "status", "latency_ms", "llm_calls", "action") if k in a}
                    for a in agents],
-        "explanation": explain(champion, data, forecast) if same else None,
+        "explanation": explanation,
     }
     for name, path in (("eda","eda_coverage"), ("scores","training/scores_by_metric"),
                        ("quality","alert_replay"), ("correlations","eda_correlations")):
@@ -189,6 +204,9 @@ def main():
     history = load_hourly(start.date(), origin.date(), settings=settings, store=store)
     data = HourlyData(history.features.loc[start:origin], history.observed.loc[start:origin])
     build(rows, champion, data, "dashboard/outlook.js")
+    if args.require_current:
+        if rows.loc[(rows.origin_utc == origin) & rows.kind.eq("forecast"), "target_utc"].min() <= pd.Timestamp.now(tz="UTC"):
+            raise ValueError("First target elapsed. Restart hourly ingestion.")
     if args.publish:
         publish()
 
