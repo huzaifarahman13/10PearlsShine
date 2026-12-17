@@ -6,12 +6,22 @@ import pandas as pd
 
 from agentweather.modeling.estimators import SarimaxForecast
 
+from agentweather.dataset import expected_origin
 from agentweather.ingestion.pipeline import Batch
 from agentweather.storage.hopsworks import HopsworksStore, PendingWrite, read_query
 
 
 @patch("builtins.print", new=lambda *args, **kwargs: None)
 class RecoveryTests(TestCase):
+    @patch.dict("os.environ", {"AGENTWEATHER_ORIGIN": "2026-12-16T15:00:00+00:00"})
+    def test_ingestion_cutoff_survives_hour_rollover(self):
+        for time in ("16:59", "17:05"):
+            now = pd.Timestamp(f"2026-12-16 {time}", tz="UTC")
+            self.assertEqual(expected_origin(now), pd.Timestamp("2026-12-16 15:00", tz="UTC"))
+        for hour in (15, 18):
+            with self.assertRaises(ValueError):
+                expected_origin(pd.Timestamp(f"2026-12-16 {hour}:00", tz="UTC"))
+
     @patch("agentweather.storage.hopsworks.sleep")
     def test_retry_wrapped_query_timeout(self, sleep):
         query = MagicMock()

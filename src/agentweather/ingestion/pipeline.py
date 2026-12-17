@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -233,6 +234,10 @@ def main() -> None:
                 if args.command == "hourly":
                     batch = batch.missing_only(store)
                 batch.write(store)
+                # Preserve the completed hour captured before network calls across CI steps.
+                if args.command == "hourly" and os.getenv("GITHUB_ENV"):
+                    with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+                        print(f"AGENTWEATHER_ORIGIN={(end - HOUR).isoformat()}", file=env)
             print(
                 f"{start.isoformat()} to {end.isoformat()} (end excluded): "
                 f"{len(batch.weather)} weather, {len(batch.air)} air, "

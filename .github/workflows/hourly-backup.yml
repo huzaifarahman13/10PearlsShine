@@ -1,0 +1,49 @@
+name: Hourly forecast backup
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 */6 * * *'
+
+permissions: {}
+
+concurrency:
+  group: agentweather-backup
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main' && vars.AGENTWEATHER_HOURLY_ENABLED == 'true' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: write
+    outputs:
+      started: ${{ steps.clock.outputs.started }}
+    steps:
+      - id: clock
+        run: echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
+      - name: Request the normal freshness check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run ingestion.yml --repo "$GITHUB_REPOSITORY" --ref main
+
+  next:
+    needs: check
+    if: always() && !cancelled() && needs.check.outputs.started != ''
+    environment: agentweather-hourly-backup
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: write
+    steps:
+      - name: Re-arm only after the environment timer has elapsed
+        env:
+          STARTED: ${{ needs.check.outputs.started }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if (( $(date +%s) - STARTED < 1500 )); then
+            echo "::error::Restore the 27-minute environment wait timer before restarting."
+            exit 1
+          fi
+          gh workflow run hourly-backup.yml --repo "$GITHUB_REPOSITORY" --ref main

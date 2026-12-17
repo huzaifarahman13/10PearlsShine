@@ -11,7 +11,7 @@ import pandas as pd
 from agentweather.agents.graph import run_graph
 from agentweather.agents.ledger import CITY, Ledger, previous_state, read_history
 from agentweather.config import Settings
-from agentweather.dataset import latest_window
+from agentweather.dataset import expected_origin, latest_window
 from agentweather.modeling.registry import Champion, load_champion, monitoring_reference
 from agentweather.storage.hopsworks import HopsworksStore
 
@@ -45,9 +45,11 @@ def _output(request: bool) -> None:
 
 def execute(store: HopsworksStore, settings: Settings, *, dry_run: bool, training_enabled: bool, require_current: bool = False) -> None:
     now = pd.Timestamp.now(tz="UTC")
-    data = latest_window(store, settings, hours=120, now=now)
+    target = expected_origin(now) if require_current else None
+    cutoff = target + pd.Timedelta(hours=1) if require_current else now
+    data = latest_window(store, settings, hours=120, now=cutoff)
     origin = data.features.index[-1]
-    if require_current and origin != now.floor("h") - pd.Timedelta(hours=1):
+    if require_current and origin != target:
         raise ValueError("Latest feature hour is missing. Retry ingestion before publication.")
     champion = load_champion(store)
     if not champion:

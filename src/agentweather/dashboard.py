@@ -11,7 +11,7 @@ import pandas as pd
 
 from agentweather.agents.ledger import previous_state, read_history
 from agentweather.config import Settings
-from agentweather.dataset import METRICS, HourlyData, load_hourly
+from agentweather.dataset import METRICS, HourlyData, expected_origin, load_hourly
 from agentweather.modeling.common import DIRECTION, decode
 from agentweather.modeling.estimators import _daily_design
 from agentweather.modeling.registry import load_champion
@@ -176,7 +176,7 @@ def main():
     if not state:
         raise ValueError("No completed forecast in the last five days. Check hourly ingestion.")
     origin = pd.Timestamp(state["origin_utc"])
-    if args.require_current and origin != pd.Timestamp.now(tz="UTC").floor("h") - pd.Timedelta(hours=1):
+    if args.require_current and origin != expected_origin(pd.Timestamp.now(tz="UTC")):
         raise ValueError("Latest ledger commit is not visible yet. Retry dashboard export.")
     champion = load_champion(store, state["version"])
     if champion is None:

@@ -1,6 +1,7 @@
 """An hourly modeling window built from Feature Store inputs and raw labels."""
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from datetime import date
 
@@ -66,6 +67,18 @@ def load_hourly(
     )
     features = features.reindex(hours).astype("float64").replace([np.inf, -np.inf], np.nan)
     return HourlyData(features=features, observed=observed)
+
+
+def expected_origin(now: pd.Timestamp) -> pd.Timestamp:
+    """Use this run's ingestion cutoff even when publishing crosses the hour."""
+    latest = now.floor("h") - pd.Timedelta(hours=1)
+    pinned = os.getenv("AGENTWEATHER_ORIGIN")
+    if not pinned:
+        return latest
+    origin = pd.Timestamp(pinned)
+    if origin not in (latest, latest - pd.Timedelta(hours=1)):
+        raise ValueError("Invalid or expired ingestion cutoff. Restart ingestion.")
+    return origin
 
 
 def latest_window(
