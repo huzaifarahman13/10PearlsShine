@@ -1,6 +1,6 @@
 # AgentWeather delivery checklist
 
-Updated December 16, 2026. The submission deadline shown in the internship portal is January 11, 2027 at 11:59 PM.
+Updated December 17, 2026. The submission deadline shown in the internship portal is January 11, 2027 at 11:59 PM.
 
 ## Data and storage
 
@@ -8,7 +8,7 @@ Updated December 16, 2026. The submission deadline shown in the internship porta
 - [x] Collect hourly Islamabad weather, air quality and pollutants using Open-Meteo and OpenWeather.
 - [x] Align UTC timestamps, flag missing data, fill short gaps with past values and engineer local time, change and rolling features.
 - [x] Store raw records and derived features in Hopsworks and backfill four weeks with the same pipeline.
-- [x] Automate [hourly ingestion](INGESTION_RUNBOOK.md) at minute 17 with a recovery check at minute 47.
+- [x] Automate [hourly ingestion](INGESTION_RUNBOOK.md) at minutes 07 and 37 and configure a GitHub environment timer to recover from missed starts.
 - [x] Document the OpenWeather 1-5 AQI scale and the reason for avoiding redistribution of stored AQICN data. Verify that the public dashboard credits both live data sources.
 
 ## Analytics and models
@@ -48,6 +48,9 @@ Updated December 16, 2026. The submission deadline shown in the internship porta
 - [x] Recover missing observations and verify all eight fields across the latest 96 hours. Confirm that [temperature drift triggered retraining](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49789875598).
 - [x] Verify [SARIMAX v7 promotion](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49791244735), run 21 automated tests, and publish the [updated model and alert evaluation](../reports/PROJECT_REPORT.md#recovery-and-temperature-validation-on-16-december).
 - [x] Verify that [the next hourly run](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/49791475165) published v7 and matched the anonymous Pages response. Both post-repair workflows were manually dispatched. Continued scheduled delivery needs observation.
+- [x] Verify the [GitHub backup trigger](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/50072287964) dispatched [ingestion, publication and drift training](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/50072311349). The run repaired six hours and verified the public forecast. The [repeat check](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/50074073880) skipped duplicate processing.
+- [x] Pass all 22 local tests, including the UTC hour rollover regression.
+- [x] Confirm the [timer restarted automatically](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/50077957680) and [published the next hour](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/50083712173). The public forecast advanced from 18:00 to 19:00 PKT on December 17 with all 192 values.
 - [ ] Submit only the [GitHub repository URL](https://github.com/huzaifarahman13/10PearlsShine).
 
 ## Follow-up monitoring

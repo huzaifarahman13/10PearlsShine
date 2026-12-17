@@ -62,7 +62,7 @@ Free services can have quotas, sleep after inactivity, and change their terms. T
 - Short gap handling using past values and local calendar and rolling features.
 - One ingestion command for recent completed hours and historical date ranges.
 - Versioned Hopsworks groups for raw weather records, raw air pollution records, and aligned features.
-- Hourly ingestion and forecasts at minute 17, with a second freshness check at minute 47. Missing observations are recovered across the last 96 hours without fabricating forecasts. One LangGraph runs Forecast, Alert, Weather Report and Drift nodes, with shared state and logs in Hopsworks.
+- Hourly forecasts with freshness checks at minutes 07 and 37 plus a [GitHub timer](.github/workflows/hourly-backup.yml) for delayed schedules. Missing observations are recovered across the last 96 hours without fabricating forecasts. One LangGraph runs Forecast, Alert, Weather Report and Drift nodes, with shared state and logs in Hopsworks.
 - Daily training at 06:43 PKT and extra training on drift. The previous champion competes with all three candidates and the baseline on the same week.
 - An experimental 24-hour outlook with 192 values per origin, three audiences for advisories and a dated Islamabad news bulletin.
 - Historical evaluation, monitoring tests and an optional dashboard publish step in the hourly job.

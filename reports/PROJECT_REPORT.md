@@ -8,7 +8,7 @@
 
 AgentWeather forecasts the next 24 hourly values for Islamabad. The six categories are air quality, temperature, rain, humidity, UV index and wind. Rain includes amount and probability. Wind includes speed and direction. Each forecast origin produces 192 numeric predictions across eight fields.
 
-GitHub Actions checks hourly collection at minutes 17 and 47 and daily training at 06:43 PKT. GitHub can delay scheduled starts. Hopsworks stores raw provider readings and derived features, and its Model Registry holds candidates and the selected model. After ingestion writes finish, one LangGraph runs Forecast, Alert, Weather Report and Drift. The forecast ledger stores their results and state in Hopsworks. The hourly workflow then exports the latest completed forecast and publishes the static dashboard to GitHub Pages.
+GitHub Actions checks hourly collection at minutes 07 and 37 and daily training at 06:43 PKT. On 17 December, three successful scheduled runs started several hours apart. A separate GitHub environment timer now requests an additional freshness check approximately every 27 minutes. Each run uses its original ingestion cutoff through publication, even across an hour boundary. GitHub can still delay starts. Hopsworks stores raw provider readings and derived features, and its Model Registry holds candidates and the selected model. After ingestion writes finish, one LangGraph runs Forecast, Alert, Weather Report and Drift. The forecast ledger stores their results and state in Hopsworks. The hourly workflow then exports the latest completed forecast and publishes the static dashboard to GitHub Pages.
 
 ## 2. Data sources, alignment and imputation
 
@@ -110,6 +110,12 @@ The GitHub Pages site is available without signing in. The **Forecast** view sho
 | Candidate comparisons shifted as the window rolled. | Score the incumbent and new candidates on the same validation window. |
 | GitHub missed some hourly starts. | The site displays the saved forecast timestamp and flags older snapshots. The runbook covers recovery and freshness checks. |
 | An intermittent Hudi column-index error stopped ledger publication. | The hourly job waits for a complete ledger write before publishing. Logs record the failed step for review and recovery. |
+
+### Hourly recovery on December 17
+
+The [backup-triggered run](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/50072311349) recovered six missing hours per group and retried one failed ledger write. The public forecast advanced from 12:00 to 18:00 PKT. All four agents succeeded. The temperature distribution distance of 0.675 exceeded 0.400, triggering training. SARIMAX v8 retained its place with an average relative RMSE of 0.668 on this rolling window. The drift monitor had 10 of 24 required matched +24h pairs per field. A repeat request skipped duplicate ingestion. All 22 local tests passed.
+
+After the initial timer launch, a [repeat check](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/50077984314) skipped duplicate work. The [next unattended run](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/50083712173) advanced the forecast to 19:00 PKT and published all 192 values. At 20:18 PKT, data drift checks had 72 readings per field and model drift still had 10 of 24 required pairs.
 
 ### Earlier submission audit
 

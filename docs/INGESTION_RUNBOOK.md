@@ -1,6 +1,14 @@
 # Hourly GitHub Actions ingestion and agents
 
-The primary check runs at minute 17 and a recovery check runs at minute 47. Both compare the public forecast origin with the last completed UTC hour. A current site skips the heavy job. A missing or unreachable snapshot triggers a run. Manual runs bypass the check. GitHub can delay or miss both starts.
+The primary check runs at minute 07 and a recovery check runs at minute 37. Both compare the public forecast origin with the last completed UTC hour. A current site skips the heavy job. A missing or unreachable snapshot triggers a run. Manual and timer requests use the same check. GitHub can delay or miss scheduled starts.
+
+## GitHub backup timer
+
+The [backup workflow](../.github/workflows/hourly-backup.yml) requests the ingestion workflow using the built-in token. Its second job waits on the public repository environment named `agentweather-hourly-backup` for 27 minutes, then requests the next cycle. Waiting is expected. Only one cycle runs at a time. A six-hour cron restarts an interrupted cycle. The timer jobs have Actions write permission and never check out project code. The timer stops if the wait is shorter than 25 minutes.
+
+For a new public deployment, create this environment in Settings > Environments, set its wait timer to 27 minutes and enable AGENTWEATHER_HOURLY_ENABLED. Run Hourly forecast backup on main once. To pause, set the variable to false and cancel the waiting backup run. See [GitHub wait timers](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#wait-timer).
+
+The ingestion step records its completed UTC hour in GITHUB_ENV. Forecast and dashboard steps use that same hour for the rest of the run. Crossing an hour boundary is allowed, while an expired or future cutoff causes the run to fail. The next check picks up the next completed hour.
 
 Hourly ingestion checks the last 96 completed hours and inserts only missing timestamps in each raw and feature group. It uses 26 earlier hours for rolling context. Use explicit backfill for older gaps. Recovered observations are eligible for validation, but the system never backdates forecasts. A failed materialization gets one targeted retry. Read deadlines increase from 30 to 60 and then 90 seconds on timeout. Other query errors propagate immediately. The hourly workflow also retries ingestion, agent execution and export once after a delay. The ledger guards against duplicate forecasts. A missing publish credential or stale export fails the run.
 
