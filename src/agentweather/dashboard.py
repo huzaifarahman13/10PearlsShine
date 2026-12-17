@@ -40,6 +40,10 @@ def explain(champion, data, forecast):
         residual[:, temp] = model.adjust_temperature(
             history, np.array([len(history) - 1]), x, residual[None, :, temp]
         )[0]
+        if model.rain_centers is not None:
+            for i, center in enumerate(model.rain_centers[:2], 2):
+                base[:, i] = calendar[:, i] = center
+                residual[:, i] = model.rain_curve(history, [-1], history.columns[i])[0] - center
         baseline, first, second, full = map(decode, (base, calendar, base + residual, calendar + residual))
         labels = ["Daily cycle", "Recent readings"]
     else:

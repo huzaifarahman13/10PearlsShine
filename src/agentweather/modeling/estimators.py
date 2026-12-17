@@ -48,6 +48,24 @@ class SarimaxForecast:
         adjustment = (offset + yesterday) / 2
         return np.where(np.isfinite(adjustment), adjustment, residual)
 
+    rain_centers: tuple | None = None
+
+    def rain_curve(self, history, origins, field):
+        """Shrink recent wet spells toward training climate, without fitting a daily storm cycle."""
+        amount = field == "precipitation_mm"
+        center = self.rain_centers[0 if amount else 1]
+        probability = history.rain_probability_pct.ffill(limit=2).to_numpy()[origins, None]
+        current = np.where(np.isfinite(probability), probability, self.rain_centers[1])
+        # Use occurrence probability times a conservative event depth. A single
+        # extreme shower should not propagate across the next day's forecast.
+        if amount:
+            current = current * self.rain_centers[2] / 100
+            # Retain intensity information for storms above the training upper quartile.
+            last = history.precipitation_mm.to_numpy()[origins, None]
+            excess = np.maximum(np.nan_to_num(last) - self.rain_centers[3], 0)
+            return center + (current - center) * np.exp(-LEADS / 4.0) + excess * np.exp(-LEADS)
+        return center + (current - center) * np.exp(-LEADS / 4.0)
+
     @classmethod
     def fit(cls, data: HourlyData, split: int, timezone: str) -> SarimaxForecast:
         train = data.observed.iloc[:split]
@@ -56,7 +74,11 @@ class SarimaxForecast:
         for column in encode(train.to_numpy()).T:
             fit = _sarimax(column, design).fit(disp=False, maxiter=150)
             params.append(np.asarray(fit.params))
-        return cls(params, timezone, adapt_temperature=True)
+        wet = train.precipitation_mm.where(train.precipitation_mm > 0).dropna()
+        depth = float(wet.quantile(0.25)) if len(wet) else 0.
+        probability = float(train.rain_probability_pct.mean())
+        centers = (depth * probability / 100, probability, depth, float(wet.quantile(0.75)) if len(wet) else 0.)
+        return cls(params, timezone, adapt_temperature=True, rain_centers=centers)
 
     def predict(self, data: HourlyData, origins: np.ndarray) -> np.ndarray:
         # With an AR(1) residual the h-step forecast is the calendar mean plus
@@ -67,6 +89,9 @@ class SarimaxForecast:
         targets = design[target_hours(origins)]
         output = []
         for values, params in zip(encode(history.to_numpy()).T, self.parameters, strict=True):
+            if self.rain_centers is not None and len(output) in (2, 3):
+                output.append(self.rain_curve(history, origins, history.columns[len(output)]))
+                continue
             model = _sarimax(values, design[:len(history)])
             state = model.filter(params).filtered_state[0, origins]
             future_mean = targets @ params[:design.shape[1]]

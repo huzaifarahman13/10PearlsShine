@@ -44,8 +44,18 @@ def load_champion(store: HopsworksStore, version: int | None = None) -> Champion
         raise ValueError("The champion needs a different feature or target schema.")
     reference = folder / "monitoring.json"
     monitoring = json.loads(reference.read_text(encoding="utf-8")) if reference.exists() else None
+    if (folder / "validation.csv").exists():
+        manifest["validation"] = json.loads(pd.read_csv(folder / "validation.csv").to_json(orient="records"))
+    if monitoring and (folder / "horizons.csv").exists():
+        monitoring["lead_rmse"] = lead_errors(folder / "horizons.csv")
     # Only load artifacts from this project's controlled Model Registry.
     return Champion(int(chosen.version), joblib.load(folder / "model.joblib"), manifest, monitoring)
+
+
+def lead_errors(path):
+    scores = pd.read_csv(path)
+    return {(int(row.horizon_hours), row.metric): float(row.rmse)
+            for row in scores.itertuples() if pd.notna(row.rmse)}
 
 
 def monitoring_reference(features: pd.DataFrame, scores: pd.DataFrame, family: str) -> dict:
