@@ -9,6 +9,10 @@ on:
         description: Check for a newly promoted model even when the latest hour is already online
         type: boolean
         default: false
+      verify_editor:
+        description: Publish a bulletin with the configured editor if it has not been called this hour
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -29,12 +33,13 @@ jobs:
         id: check
         env:
           CHECK_CHAMPION: ${{ inputs.check_champion }}
+          VERIFY_EDITOR: ${{ inputs.verify_editor }}
         run: |
           python3 - <<'PY'
           import datetime as dt
           import json, os, urllib.request
           needed = True
-          if os.environ.get("GITHUB_RUN_ID") and os.getenv("CHECK_CHAMPION") != "true":
+          if os.environ.get("GITHUB_RUN_ID") and "true" not in (os.getenv("CHECK_CHAMPION"), os.getenv("VERIFY_EDITOR")):
               try:
                   url = "https://huzaifarahman13.github.io/agentweather-islamabad/outlook.js"
                   url += "?run=" + os.environ["GITHUB_RUN_ID"]
@@ -92,6 +97,7 @@ jobs:
         id: agents
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          AGENTWEATHER_VERIFY_EDITOR: ${{ inputs.verify_editor }}
           HOPSWORKS_API_KEY: ${{ secrets.HOPSWORKS_API_KEY }}
           HOPSWORKS_PROJECT_NAME: ${{ vars.HOPSWORKS_PROJECT_NAME }}
           HOPSWORKS_HOST: ${{ vars.HOPSWORKS_HOST }}
