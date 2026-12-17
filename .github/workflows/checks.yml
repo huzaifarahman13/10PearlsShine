@@ -1,0 +1,25 @@
+name: Project checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Run automated tests
+        run: python -m unittest discover -s tests -v
+      - name: Check dashboard syntax
+        run: node --check dashboard/app.js
+      - name: Check repository documentation links
+        run: python .github/check_links.py

@@ -1,89 +1,75 @@
-# 10PearlsShine — AgentWeather
+# AgentWeather · Islamabad
 
-An internship project for an automated weather and air-quality forecasting system for Islamabad, Pakistan.
+A 24-hour weather and air-quality forecast for Islamabad. The system collects data hourly, trains models daily and publishes forecasts, advisories and model explanations through GitHub Pages.
 
-## Submission
+[**Open live dashboard**](https://huzaifarahman13.github.io/agentweather-islamabad/) · [**Project report**](reports/AgentWeather-Project-Report.pdf) · [**Verification**](reports/verification/README.md) · [**Checklist**](docs/CHECKLIST.md)
 
-Submit only the public [10PearlsShine repository URL](https://github.com/huzaifarahman13/10PearlsShine). The repository, report and dashboard are accessible without signing in.
-
-- **Public dashboard** · [Open AgentWeather Islamabad](https://huzaifarahman13.github.io/agentweather-islamabad/)
-- **Project report** · [PDF](reports/AgentWeather-Project-Report.pdf) · [Markdown report](reports/PROJECT_REPORT.md)
-- **Forecasting system** · [Architecture](docs/ARCHITECTURE.md) · [Hourly ingestion and agents](.github/workflows/ingestion.yml) · [Daily and drift training](.github/workflows/training.yml)
-
-[v10 validation](reports/v10_validation.csv) · [v10 alert replay](reports/v10_alerts.csv) · [Progress checklist](docs/CHECKLIST.md) · [Agent guide](docs/AGENTS.md) · [Alert accuracy](reports/AGENT_RESULTS.md)
+[![AgentWeather forecast preview. Open the live dashboard.](docs/dashboard-preview.png)](https://huzaifarahman13.github.io/agentweather-islamabad/)
 
 ## Dashboard
 
-Use the hour slider or select a point on the chart to explore all 24 hours. Switch between audience advisories in Agent activity. Insights shows model explanations, historical charts, registered model validation and pilot scores. Monitoring separates feature changes, forecast errors and failed calls. The live monitor scores the latest eligible direct forecast per distinct target hour. A separate +24 h monitor waits for 24 matching observations. Both compare against version-specific validation RMSE.
+| View | Try it |
+| --- | --- |
+| [Forecast](https://huzaifarahman13.github.io/agentweather-islamabad/#forecast) | Select one of eight fields and drag the hour slider. Rain includes amount and probability. Wind includes speed and direction. |
+| [Agent activity](https://huzaifarahman13.github.io/agentweather-islamabad/#activity) | Switch between the general public, sensitive groups and outdoor workers. Inspect the four agent decisions. |
+| [Insights](https://huzaifarahman13.github.io/agentweather-islamabad/#insights) | Explore the training data, model scores and grouped Shapley explanations for each hour. |
+| [Monitoring](https://huzaifarahman13.github.io/agentweather-islamabad/#monitor) | Compare input drift, live prediction errors and 24-hour lead errors. Review failed calls. |
 
-The public site shows the last published snapshot. The hourly workflow writes to Hopsworks and publishes the snapshot when its [dashboard credential](docs/INGESTION_RUNBOOK.md#dashboard-publishing) is configured. To rebuild the dashboard locally, use Python 3.12 from the project root with the environment configured as below.
+## How it works
 
-    python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<3"
-    python -m pip install -e ".[feature-store,training,agents,eda]"
-    python -m agentweather.dashboard
+1. **Collect and align.** [Python adapters](src/agentweather/sources) fetch Open-Meteo weather and OpenWeather pollution data. The [feature pipeline](src/agentweather/ingestion) aligns UTC timestamps, flags short gaps and computes rolling features. Hopsworks stores raw and derived records.
+2. **Train and select.** [Training](src/agentweather/modeling) compares SARIMAX, Ridge and a PyTorch LSTM with yesterday’s readings on the same later week. A candidate must beat both the baseline and the current model to enter production.
+3. **Forecast and review.** [Four LangGraph agents](src/agentweather/agents) forecast 24 hours, screen hazards, write a bulletin and check drift. The ledger preserves decisions across runs. Groq can order verified bulletin facts. A template covers failed or unavailable calls.
+4. **Publish.** The [exporter](src/agentweather/dashboard.py) checks that explanations reproduce the forecasts and sends public summaries to the [Pages repository](https://github.com/huzaifarahman13/agentweather-islamabad). GitHub Actions verifies the published snapshot anonymously.
 
-Open `dashboard/index.html` in a browser. To rebuild and publish using the dashboard repository owner's existing Git login, run the following command.
+[Architecture](docs/ARCHITECTURE.md) · [Data contract](docs/DATA_CONTRACT.md) · [Agent rules](docs/AGENTS.md) · [Operations](docs/INGESTION_RUNBOOK.md)
 
-    python -m agentweather.dashboard --publish
+<details>
+<summary><strong>Explore the registered model and its limitations</strong></summary>
 
-On Windows, use `.\.venv\Scripts\python.exe -m agentweather.dashboard --publish` from the project root to run it without activating the virtual environment.
+On the validation week ending 17 December 2026 at 17:00 UTC, SARIMAX v10 scored **0.617** on mean relative RMSE against **1.000** for persistence. Lower is better. This development window included few rainy hours. Rainfall amount had an R² of 0.005. Air quality uses OpenWeather’s 1–5 scale. Alerts are experimental.
 
-Publication includes only the HTML, CSS, JavaScript, generated outlook and three EDA charts. The website is hosted in a separate GitHub Pages repository. The exporter loads the registered version that issued the forecast and checks that its predictions match before writing explanations.
+[Field scores](reports/v10_validation.csv) · [By lead](reports/v10_horizons.csv) · [Alert replay](reports/v10_alerts.csv) · [Full analysis](reports/PROJECT_REPORT.md)
 
-## Portal requirements
+</details>
 
-- Hourly weather and AQI collection, time alignment, documented missing-data handling, and storage of permitted raw observations and features in Hopsworks.
-- Historical backfill and 24 hourly forecast horizons (the +24 target preserves the required 24-hour shift).
-- Statistical, classical ML, and deep learning models compared to a 24-hour persistence baseline using a time-based split, RMSE, MAE, and R².
-- Model Registry promotion only when validation performance improves.
-- Four-node LangGraph workflow: forecast, alert, weather report, and drift. Save forecasts and logs in Hopsworks.
-- GitHub Actions for hourly ingestion and daily training; drift can trigger additional training.
-- Dashboard with forecasts, report, alerts, agent activity, EDA, explanations, drift, and failed agent calls.
-- Submit the GitHub repository URL. Include the deployed dashboard URL and project report in the repository.
+<details>
+<summary><strong>Run the tests locally with Python 3.12</strong></summary>
 
-## Stack and why
+From the project root, create a virtual environment and install the CPU dependencies. The automated tests use local fixtures.
 
-- Python with pandas/NumPy for time-series processing; scikit-learn for classical ML and metrics.
-- Open-Meteo for hourly weather and historical weather; OpenWeather Free Air Pollution API for AQI.
-- Hopsworks Free for the Feature Store and Model Registry, subject to its free quota.
-- statsmodels SARIMAX, scikit-learn Ridge, and CPU PyTorch LSTM for different model families.
-- LangGraph for the four-agent workflow. Rules determine alerts. An optional Groq editor orders verified bulletin facts. Without a key or on error the complete template still runs. To enable it, save a free-tier key as the Actions secret `GROQ_API_KEY`. Never commit it.
-- Grouped Shapley contributions for explanations, GitHub Pages for the interactive dashboard and GitHub Actions for scheduled runs.
-- Git and GitHub for version control. AQICN storage is deferred until its data-use terms are confirmed.
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<3"
+.\.venv\Scripts\python.exe -m pip install -e ".[feature-store,training,agents,eda]"
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
 
-Free services can have quotas, sleep after inactivity, and change their terms. This plan does not require a credit card or paid service. See [the zero-cost policy](docs/decisions/0004-zero-cost-service-policy.md) and [the source contract](docs/decisions/0005-initial-source-contract.md).
+On macOS or Linux, create the environment with `python3.12 -m venv .venv` and use `.venv/bin/python` for the remaining commands.
 
-## Current implementation
+</details>
 
-- Environment-backed configuration and bounded, sanitized HTTP provider requests.
-- Open-Meteo geocoding, hourly forecast, and archive adapters.
-- OpenWeather air-pollution current, forecast, and history adapters.
-- UTC-hour normalization and source-specific outer alignment.
-- Short gap handling using past values and local calendar and rolling features.
-- One ingestion command for recent completed hours and historical date ranges.
-- Versioned Hopsworks groups for raw weather records, raw air pollution records, and aligned features.
-- Hourly forecasts with freshness checks at minutes 07 and 37 plus a [GitHub timer](.github/workflows/hourly-backup.yml) for delayed schedules. Missing observations are recovered across the last 96 hours without fabricating forecasts. One LangGraph runs Forecast, Alert, Weather Report and Drift nodes, with shared state and logs in Hopsworks.
-- Daily training at 06:43 PKT and extra training on drift. The previous champion competes with all three candidates and the baseline on the same week.
-- An experimental 24-hour outlook with 192 values per origin, three audiences for advisories and a dated Islamabad news bulletin.
-- Historical evaluation, monitoring tests and an optional dashboard publish step in the hourly job.
+<details>
+<summary><strong>Run ingestion, validation and a local dashboard</strong></summary>
 
-## Run ingestion locally
+Copy [.env.example](.env.example) to `.env` and supply the OpenWeather and Hopsworks settings. The following commands read live providers and an existing populated project with a registered champion. Training writes to the local generated folder.
 
-Use Python 3.12. Create a virtual environment and run the commands below from the repository root. Copy the blank .env.example template to .env and fill in the OpenWeather key, Hopsworks API key, project name, and host. The local .env is ignored by Git.
+```powershell
+.\.venv\Scripts\agentweather-ingest.exe --dry-run hourly
+.\.venv\Scripts\agentweather-ingest.exe --dry-run backfill --start 2026-12-10 --end 2026-12-10
+.\.venv\Scripts\agentweather-train.exe --rolling
+.\.venv\Scripts\agentweather-agents.exe --dry-run
+.\.venv\Scripts\python.exe -m agentweather.dashboard
+```
 
-    pip install -e ".[feature-store]"
-    agentweather-ingest --dry-run hourly
-    agentweather-ingest hourly
-    agentweather-ingest --dry-run backfill --start 2026-10-01 --end 2026-10-07
+Open `dashboard/index.html` after export. For a new Hopsworks project, follow the [ingestion guide](docs/INGESTION_RUNBOOK.md) and [training guide](docs/TRAINING.md) to populate the store first.
 
-Backfill dates are inclusive UTC dates. Remove the dry-run option to store a batch in Hopsworks. Both commands process completed hours and use the same feature functions.
+</details>
 
-## Automation and model evaluation
+## Automation
 
-- [Hourly GitHub Actions ingestion, agents and free usage budget](docs/INGESTION_RUNBOOK.md)
-- [Local graph commands, thresholds, monitoring and logs](docs/AGENTS.md)
-- [Alert-quality replay and limitations](reports/AGENT_RESULTS.md)
-- [Islamabad exploratory data analysis](reports/EDA.md)
-- [Model training and validation](docs/TRAINING.md)
-- [Initial forecast benchmark](reports/TRAINING_RESULTS.md)
-- [Project plan](docs/PROJECT_PLAN.md)
+[Tests](https://github.com/huzaifarahman13/10PearlsShine/actions/workflows/checks.yml) · [Hourly ingestion](https://github.com/huzaifarahman13/10PearlsShine/actions/workflows/ingestion.yml) · [Daily and drift training](https://github.com/huzaifarahman13/10PearlsShine/actions/workflows/training.yml) · [Backup timer](https://github.com/huzaifarahman13/10PearlsShine/actions/workflows/hourly-backup.yml)
+
+The hourly workflow checks freshness twice per hour. A backup timer covers delayed starts. Daily training runs at 06:43 Pakistan time. The dashboard displays the actual publication time so readers can identify delays.
+
+**Syed Huzaifa Rahman** · 10Pearls Shine · Data Science Internship

@@ -90,7 +90,7 @@ Errors for percentages are in percentage points (pp). Wind uses shortest-angle d
 
 A daily storm cycle fitted poorly to rare rain. The [rain revision](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/50123930669) lets the latest probability decay toward its training average on a four-hour timescale. It estimates depth using the lower quartile of wet-hour amounts, with a short-lived correction above the upper quartile. This conservative estimate can miss sudden heavy showers. Rain probability is the provider’s estimate. The small positive rainfall R² indicates little explanatory power in this dry sample.
 
-The [v9 replay](v9_alerts.csv) missed all 13 UV events. The revised model uses the median UV at the same hour over the previous five days with at least three readings. It blends the circular wind vector for those hours with the statistical forecast. Missing history falls back to the original model. UV RMSE fell from 0.320 to 0.226 and wind direction RMSE from 44.14° to 41.66°.
+The [v9 replay](archive/v9_alerts.csv) missed all 13 UV events. The revised model uses the median UV at the same hour over the previous five days with at least three readings. It blends the circular wind vector for those hours with the statistical forecast. Missing history falls back to the original model. UV RMSE fell from 0.320 to 0.226 and wind direction RMSE from 44.14° to 41.66°.
 
 ### Alerts at a 24-hour lead
 

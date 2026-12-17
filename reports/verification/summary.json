@@ -1,0 +1,36 @@
+{
+  "data_start_utc": "2026-11-19T20:00:00+00:00",
+  "training_end_utc": "2026-12-10T19:00:00+00:00",
+  "validation_start_utc": "2026-12-10T20:00:00+00:00",
+  "validation_end_utc": "2026-12-17T19:00:00+00:00",
+  "feature_group_version": 2,
+  "train_origins": 457,
+  "validation_origins": 145,
+  "forecast_only_origins": 24,
+  "metric_fields": [
+    "aqi_openweather_1_5",
+    "temperature_c",
+    "precipitation_mm",
+    "rain_probability_pct",
+    "humidity_pct",
+    "uv_index",
+    "wind_speed_kmh",
+    "wind_direction_deg"
+  ],
+  "benchmark_id": "71530994b35bafb9a2ad",
+  "macro_rmse_ratio": {
+    "lstm": 0.965349751278436,
+    "previous_day": 1.0,
+    "ridge": 1.0547247595745792,
+    "sarimax": 0.6197898961783177
+  },
+  "selected_family": "sarimax",
+  "libraries": {
+    "pandas": "2.3.3",
+    "numpy": "2.4.6",
+    "statsmodels": "0.14.6",
+    "scikit-learn": "1.10.0",
+    "torch": "2.15.0+cpu",
+    "joblib": "1.6.0"
+  }
+}
