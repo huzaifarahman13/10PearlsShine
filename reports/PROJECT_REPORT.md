@@ -126,13 +126,13 @@ For data drift, the agent compares recent inputs from a 72-hour window to the tr
 
 The [17 December hourly run](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/50124629909) recorded 33 unique matched target hours for each field. For each target, the monitor uses the latest eligible prediction logged strictly before the observation hour. It pairs the error with the validation RMSE for that exact model version and direct lead. The threshold is 1.5 times the root mean square of the matched references. At least 24 distinct hours in the last 72 are required. Recursive tail estimates are excluded.
 
-All eight mixed-lead checks were within range. Temperature RMSE was 1.803 °C against a 2.768 °C threshold. Input temperature shifted (KS 0.653), so input drift and error drift gave different signals. The additional +24-hour-only check had 10 of 24 pairs per field. Archived observations cannot supply forecasts never issued. The monitor keeps collecting genuine pairs automatically.
+All eight mixed-lead checks were within range. Temperature RMSE was 1.803 °C against a 2.768 °C threshold. Input temperature shifted (KS 0.653), so input drift and error drift gave different signals. The 18 December public check had 35 mixed-lead pairs per field, all within range. The additional +24-hour-only check had 10 of 24 pairs per field. Archived observations cannot supply forecasts never issued. The monitor keeps collecting genuine pairs automatically.
 
 ### Language model calls and failures
 
 The optional Groq editor ranks five verified factual sentences. It cannot alter figures, alert rules or the disclaimer. The ledger stores the prompt, response, latency and status for every call. Errors and invalid orderings also create failure entries. The template runs directly without a key and takes over if the editor fails.
 
-The audited publication used the template and made zero hosted calls. A production failure rate is therefore unavailable. Automated tests verified valid ordering, malformed text rejection, timeout recovery and authenticated request construction. The public export omits prompts, raw replies and secrets.
+The [live editor verification](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/50130051495) made one successful Groq call in 341 ms. Hopsworks recorded the prompt, response, latency and success status. The public dashboard displayed the edited bulletin. One successful call is too small a sample to estimate a production failure rate. Automated tests verified valid ordering, malformed text rejection, timeout recovery and authenticated request construction. The public export omits prompts, raw replies and secrets.
 
 [Agent rules and logging](../docs/AGENTS.md) · [Public monitoring](https://huzaifarahman13.github.io/agentweather-islamabad/#monitor)
 
@@ -155,6 +155,6 @@ The [scheduled training recovery](https://github.com/huzaifarahman13/10PearlsShi
 
 The [GitHub backup timer](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/50072311349) restored six hours per group after a scheduling gap. The [next unattended publication](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/50083712173) advanced the dashboard by one hour. Duplicate checks skip completed work. Free hosting and scheduled starts remain subject to provider quotas and delays.
 
-The release passed 29 automated tests. Anonymous Chrome sessions at 390 and 1,366 pixels verified all four dashboard views, the forecast controls, eight live error rows and deployed validation results. The 23:22 PKT ledger issue on 17 December showed 192 values with matching explanations starting at midnight, 18 December.
+The release passed 30 automated tests, including the once-per-hour check for manual editor verification. Anonymous Chrome sessions at 390 and 1,366 pixels verified all four dashboard views, the forecast controls, eight live error rows and deployed validation results. The 23:22 PKT ledger issue on 17 December showed 192 values with matching explanations starting at midnight, 18 December.
 
 [Runbook](../docs/INGESTION_RUNBOOK.md) · [Hourly workflow](https://github.com/huzaifarahman13/10PearlsShine/actions/workflows/ingestion.yml) · [Daily and drift training](https://github.com/huzaifarahman13/10PearlsShine/actions/workflows/training.yml)

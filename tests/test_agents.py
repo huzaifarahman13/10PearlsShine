@@ -1,3 +1,5 @@
+import os
+from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -175,6 +177,30 @@ class AgentTests(TestCase):
         window.return_value = self.data
         execute(None, None, dry_run=False, training_enabled=True)
         output.assert_called_once_with(False)
+        self.assertIn("No duplicate run", summary.call_args.args[0])
+
+    @patch.dict(os.environ, {"AGENTWEATHER_VERIFY_EDITOR": "true", "GROQ_API_KEY": "test-key"})
+    @patch("agentweather.agents.run._summary")
+    @patch("agentweather.agents.run.groq_writer", return_value="5 4 3 2 1")
+    def test_manual_editor_check_refreshes_existing_hour_only_once(self, writer, summary):
+        self.run_agents()
+        stored = list(self.ledger.rows)
+        settings = SimpleNamespace(city_timezone="Asia/Karachi")
+
+        with (
+            patch("agentweather.agents.run.expected_origin", return_value=self.origin),
+            patch("agentweather.agents.run.latest_window", return_value=self.data),
+            patch("agentweather.agents.run.load_champion", return_value=self.model),
+            patch("agentweather.agents.run.read_history", side_effect=lambda *_: pd.DataFrame(stored)),
+            patch("agentweather.agents.run.window_start", return_value=self.origin + pd.Timedelta(hours=1)),
+            patch.object(Ledger, "save", autospec=True, side_effect=lambda ledger, _: stored.extend(ledger.rows)),
+        ):
+            execute(None, settings, dry_run=False, training_enabled=False, require_current=True)
+            execute(None, settings, dry_run=False, training_enabled=False, require_current=True)
+
+        writer.assert_called_once()
+        self.assertEqual(sum(row["kind"] == "llm_call" for row in stored), 1)
+        self.assertEqual(sum(row["kind"] == "state" for row in stored), 2)
         self.assertIn("No duplicate run", summary.call_args.args[0])
 
     def test_daily_promotions_keep_usable_forecast_errors(self):
