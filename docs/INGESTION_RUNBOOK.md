@@ -35,10 +35,8 @@ The public repository uses standard GitHub-hosted Linux runners. The freshness c
 | Check | What to look for | If it needs attention |
 | --- | --- | --- |
 | [Hourly ingestion and agents](https://github.com/huzaifarahman13/10PearlsShine/actions/workflows/ingestion.yml) | A scheduled run writes raw observations and features, saves forecasts, then passes **Publish the dashboard snapshot**. | If the public origin is over three hours old and no current run is active, inspect the latest run. Use one manual run to restore freshness while investigating a missed schedule. |
-| [Daily and drift training](https://github.com/huzaifarahman13/10PearlsShine/actions/workflows/training.yml) | A scheduled run refreshes input features, compares candidates on the same holdout and records the champion decision. Keeping the incumbent is valid. | A manual or drift run shows that training works. Keep scheduled verification open until a run triggered by the daily schedule completes successfully. |
+| [Daily and drift training](https://github.com/huzaifarahman13/10PearlsShine/actions/workflows/training.yml) | A scheduled run refreshes input features, compares candidates on the same holdout and records the champion decision. Keeping the incumbent is valid. | Filter the run history by scheduled events and inspect the feature refresh and validation steps. |
 | [Public dashboard](https://huzaifarahman13.github.io/agentweather-islamabad/) | The forecast origin advances in PKT, all four views load, and Monitoring shows the current drift checks. | Fewer than 24 matched forecast and observation hours per metric show as insufficient. Record that limitation until enough real pairs arrive. |
-
-An operator can check the run history and dashboard without changing project settings. Before submission, the account owner should review [GitHub Actions usage and budgets](https://github.com/settings/billing) and the Hopsworks account's **Current Usage**. Then confirm how evaluators will access the repository and submit the repository URL. The README links to the public dashboard and report.
 
 ## Troubleshooting
 

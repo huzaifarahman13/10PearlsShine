@@ -2,7 +2,7 @@
 **Islamabad weather and air quality forecasting**<br />
 10Pearls Shine Data Science Internship | Syed Huzaifa Rahman | December 2026
 
-[Public dashboard](https://huzaifarahman13.github.io/agentweather-islamabad/) · [Source repository](https://github.com/huzaifarahman13/10PearlsShine) · [Project checklist](../docs/CHECKLIST.md)
+[Public dashboard](https://huzaifarahman13.github.io/agentweather-islamabad/) · [Source repository](https://github.com/huzaifarahman13/10PearlsShine) · [Testing & Evaluation](evaluation/README.md)
 
 ## 1. Forecasting system
 

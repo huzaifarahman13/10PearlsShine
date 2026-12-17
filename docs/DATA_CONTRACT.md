@@ -15,11 +15,11 @@ One fused record per location and timestamp, with raw observations retained sepa
 - wind_speed_kmh
 - wind_direction_deg
 
-These are six portal headline categories with separate sub-values for precipitation and wind. Add hour, day, month, weekday, rate-of-change, rolling mean/std, source indicators, and missingness flags. Document lookback windows and never use future data in features.
+Eight fields cover six categories. Precipitation and wind have two outputs each. Features include local calendar fields, hourly changes, trailing means and standard deviations, source indicators and missingness flags.
 
 ## Labels and forecasts
 
-For each feature row at time t, the target is a 24-value hourly vector for t+1 through t+24, stored with an explicit target_time and horizon. The +24 target satisfies the portal's 24-hour shift requirement. Rows without the complete future window are excluded from training; the newest 24 hours are inference-only. Prevent leakage at every horizon.
+For each feature row at time t, the target is a 24-value hourly vector for t+1 through t+24, stored with an explicit target_time and horizon. Training requires a complete 24-hour target window. The latest 24 origins are reserved for inference.
 
 The seasonal-naive baseline for a target at time T is the observed value at T-24 hours. Record metrics separately by target and horizon.
 

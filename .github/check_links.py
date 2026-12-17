@@ -1,9 +1,12 @@
 """Check relative Markdown links from the repository root."""
 from pathlib import Path
 import re
+import subprocess
 from urllib.parse import unquote, urlsplit
 
-documents = [Path("README.md"), *Path("docs").rglob("*.md"), *Path("reports").rglob("*.md")]
+tracked = subprocess.check_output(["git", "ls-files", "-z"], text=True).split("\0")
+files = {Path(name).resolve() for name in tracked if name}
+documents = [Path(name) for name in tracked if name.endswith(".md")]
 checked = 0
 broken = []
 for document in documents:
@@ -13,7 +16,7 @@ for document in documents:
             continue
         checked += 1
         path = document.parent / unquote(url.path) if url.path else document
-        if not path.exists():
+        if not path.exists() or (path.is_file() and path.resolve() not in files):
             broken.append((document, link))
         elif url.fragment and path.suffix == ".md":
             headings = re.findall(r"^#+ (.+)$", path.read_text(encoding="utf-8"), re.MULTILINE)

@@ -22,3 +22,9 @@ dashboard/*.png
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local project notes
+/docs/CHECKLIST.md
+/docs/PROJECT_PLAN.md
+/docs/decisions/
+/reports/AGENT_RESULTS.md

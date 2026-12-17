@@ -2,7 +2,7 @@
 
 A 24-hour weather and air-quality forecast for Islamabad. The system collects data hourly, trains models daily and publishes forecasts, advisories and model explanations through GitHub Pages.
 
-[**Open live dashboard**](https://huzaifarahman13.github.io/agentweather-islamabad/) · [**Project report**](reports/AgentWeather-Project-Report.pdf) · [**Verification**](reports/verification/README.md) · [**Checklist**](docs/CHECKLIST.md)
+[**Open live dashboard**](https://huzaifarahman13.github.io/agentweather-islamabad/) · [**Project report**](reports/AgentWeather-Project-Report.pdf) · [**Testing & Evaluation**](reports/evaluation/README.md)
 
 [![AgentWeather forecast preview. Open the live dashboard.](docs/dashboard-preview.png)](https://huzaifarahman13.github.io/agentweather-islamabad/)
 

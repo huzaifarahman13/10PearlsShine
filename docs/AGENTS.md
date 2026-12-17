@@ -46,7 +46,7 @@ The alert node evaluates every target hour. One alert per rule records all affec
 | UV | ≥ 3 | [WHO sun protection guidance](https://www.who.int/News-Room/Questions-and-Answers/Item/Radiation-the-Ultraviolet-%28Uv%29-Index). |
 | Wind | Speed ≥ 50 km/h | Project speed screen. Direction supplies context. [Wind guidance](https://www.weather.gov/box/criteria) illustrates how duration and gusts affect actual warnings. |
 
-These thresholds support a student prototype. They do not represent official Pakistan Meteorological Department warnings, flood predictions, workplace limits or individualized medical advice. Check [PMD](https://www.pmd.gov.pk/) and local authorities. The air guidance follows the general exposure-reduction principle in [EPA guidance](https://www.epa.gov/ozone-pollution-and-your-patients-health/patient-exposure-and-air-quality-index) without importing US AQI thresholds. See [alert validation](../reports/AGENT_RESULTS.md) for limitations.
+These experimental thresholds support the Islamabad forecast. They do not represent official Pakistan Meteorological Department warnings, flood predictions, workplace limits or individualized medical advice. Check [PMD](https://www.pmd.gov.pk/) and local authorities. The air guidance follows the general exposure-reduction principle in [EPA guidance](https://www.epa.gov/ozone-pollution-and-your-patients-health/patient-exposure-and-air-quality-index) without importing US AQI thresholds. See [alert validation](../reports/PROJECT_REPORT.md#alerts-at-a-24-hour-lead) for limitations.
 
 ## 3. Weather report
 
