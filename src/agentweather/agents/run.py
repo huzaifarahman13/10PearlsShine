@@ -61,9 +61,9 @@ def execute(store: HopsworksStore, settings: Settings, *, dry_run: bool, trainin
     history = read_history(store, now)
     previous = previous_state(history)
     # Reissue legacy snapshots once without replacing their original ledger records.
-    legacy = (require_current and previous and pd.Timestamp(previous["origin_utc"]) == origin
-              and not previous.get("forecast_start"))
-    if previous and pd.Timestamp(previous["origin_utc"]) >= origin and not dry_run and not legacy:
+    reissue = (require_current and previous and pd.Timestamp(previous["origin_utc"]) == origin
+              and (not previous.get("forecast_start") or champion.version > previous["version"]))
+    if previous and pd.Timestamp(previous["origin_utc"]) >= origin and not dry_run and not reissue:
         _summary(f"Already forecast through the latest input hour {origin}. No duplicate run.")
         _output(False)
         return

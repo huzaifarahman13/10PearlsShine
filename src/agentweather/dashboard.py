@@ -178,6 +178,9 @@ def publish():
             return
         git("-c", "user.name=AgentWeather", "-c", "user.email=huzaifarahman13@users.noreply.github.com",
             "commit", "-m", "Refresh public Islamabad forecast")
+        snapshot = json.loads(current.read_text(encoding="utf-8").strip().removeprefix("window.outlook=").removesuffix(";"))
+        if pd.Timestamp(snapshot["start"]) <= pd.Timestamp.now(tz="UTC"):
+            raise ValueError("First target elapsed before push. Refresh hourly ingestion.")
         git("push", "origin", "main")
 
 
@@ -212,7 +215,7 @@ def main():
     data = HourlyData(history.features.loc[start:origin], history.observed.loc[start:origin])
     build(rows, champion, data, "dashboard/outlook.js")
     if args.require_current:
-        if rows.loc[(rows.origin_utc == origin) & rows.kind.eq("forecast"), "target_utc"].min() <= pd.Timestamp.now(tz="UTC"):
+        if pd.Timestamp(state["forecast_start"]) <= pd.Timestamp.now(tz="UTC"):
             raise ValueError("First target elapsed. Restart hourly ingestion.")
     if args.publish:
         publish()

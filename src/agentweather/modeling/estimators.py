@@ -35,6 +35,8 @@ class SarimaxForecast:
     timezone: str
     # Older registry bundles retain their original AR-only prediction path.
     adapt_temperature: bool = False
+    rain_centers: tuple | None = None
+    recent_profile: bool = False
 
     def adjust_temperature(self, history, origins, design, residual):
         """Blend yesterday with a calendar curve shifted by the past day's mean anomaly."""
@@ -47,9 +49,6 @@ class SarimaxForecast:
         yesterday = anomaly[target_hours(origins) - 24]
         adjustment = (offset + yesterday) / 2
         return np.where(np.isfinite(adjustment), adjustment, residual)
-
-    rain_centers: tuple | None = None
-    recent_profile: bool = False
 
     def profile(self, values, origins, channel, fallback):
         """Use the last five matching hours only. Compass channels are unit-vector components."""

@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '7,37 * * * *'
   workflow_dispatch:
+    inputs:
+      check_champion:
+        description: Check for a newly promoted model even when the latest hour is already online
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -22,12 +27,14 @@ jobs:
     steps:
       - name: Check the latest public forecast before using provider quotas
         id: check
+        env:
+          CHECK_CHAMPION: ${{ inputs.check_champion }}
         run: |
           python3 - <<'PY'
           import datetime as dt
           import json, os, urllib.request
           needed = True
-          if os.environ.get("GITHUB_RUN_ID"):
+          if os.environ.get("GITHUB_RUN_ID") and os.getenv("CHECK_CHAMPION") != "true":
               try:
                   url = "https://huzaifarahman13.github.io/agentweather-islamabad/outlook.js"
                   url += "?run=" + os.environ["GITHUB_RUN_ID"]

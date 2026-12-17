@@ -6,9 +6,9 @@ from time import perf_counter
 from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
-from agentweather.agents.outlook import segments
 import pandas as pd
 
+from agentweather.agents.outlook import segments
 from agentweather.agents.bulletin import alerts_for, write_report
 from agentweather.agents.drift import check_drift, decide
 from agentweather.agents.ledger import Ledger
@@ -91,6 +91,7 @@ def build_graph(data: HourlyData, champion: Champion, history: pd.DataFrame, led
             alert["code"] for alert in state["alerts"]
         }
         if (prior.get("local_day") == day and same_alerts and prior.get("start")
+                and state["previous"].get("version", champion.version) == champion.version
                 and (writer is None or prior.get("editor") == "Groq")
                 and origin - previous_origin < pd.Timedelta(hours=12)):
             return {"report": prior}

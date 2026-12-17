@@ -39,9 +39,9 @@ def _matured(history, version, observed, reference, mixed=False):
         from agentweather.modeling.registry import lead_errors
         rows = history.loc[history.kind.eq("forecast") & history.horizon.between(1, 24)
                            & history.target_utc.isin(observed.index)]
-        for old in (7, 8):
+        for old in (7, 8, 9):
             path = Path(f"reports/v{old}_horizons.csv")
-            if path.exists() and rows.model_version.eq(old).any():
+            if old != version and path.exists() and rows.model_version.eq(old).any():
                 legacy[old] = lead_errors(path)
     # Take the most recently issued eligible prediction per distinct observed hour.
     order = "written_at_ms" if "written_at_ms" in rows else "model_version"
