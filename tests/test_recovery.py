@@ -7,7 +7,7 @@ import pandas as pd
 from agentweather.modeling.estimators import SarimaxForecast
 
 from agentweather.dataset import expected_origin
-from agentweather.ingestion.pipeline import Batch
+from agentweather.ingestion.pipeline import AIR_FIELDS, Batch, Location, _collect_air
 from agentweather.storage.hopsworks import HopsworksStore, PendingWrite, read_query
 
 
@@ -82,6 +82,39 @@ class RecoveryTests(TestCase):
         self.assertTrue(batch.weather.empty)
         self.assertEqual(list(batch.air.timestamp), list(hours[30:]))
         self.assertEqual(list(batch.features.timestamp), list(hours[1::2]))
+
+    @patch("agentweather.ingestion.pipeline.openweather.fetch_history")
+    def test_air_recovery_reuses_stored_hours_and_bounds_requests(self, fetch):
+        from types import SimpleNamespace
+
+        start = pd.Timestamp("2026-12-01T00:00Z")
+        city = Location("islamabad_pk", 33.7, 73.0)
+        store = MagicMock()
+        group = store.feature_store.get_feature_group.return_value
+        group.__getitem__.return_value = 9999999999999
+        saved = [0, 1, 28, 29]
+        group.filter.return_value.read.return_value = pd.DataFrame([
+            {"timestamp": start + pd.Timedelta(hours=h), "location_id": city.id,
+             "source": "openweather_air_pollution", "fetched_at": start, "ingested_at_ms": h,
+             **dict.fromkeys(AIR_FIELDS, 3)} for h in saved
+        ])
+
+        def provider(latitude, longitude, key, first, last):
+            return {"list": [
+                {"dt": int(hour.timestamp()), "main": {"aqi": 4}}
+                for hour in pd.date_range(first, last, freq="h")
+            ]}
+
+        fetch.side_effect = provider
+        rows = _collect_air(SimpleNamespace(openweather_api_key="test"), city, start,
+                            start + pd.Timedelta(hours=30), store)
+        self.assertEqual({pd.Timestamp(row["timestamp"]) for row in rows},
+                         set(pd.date_range(start, periods=30, freq="h")))
+        self.assertEqual([row["aqi_openweather_1_5"] for row in rows[:4]], [3, 3, 3, 3])
+        spans = [(call.args[-2], call.args[-1]) for call in fetch.call_args_list]
+        self.assertEqual([int((last-first).total_seconds()) + 1 for first, last in spans],
+                         [24 * 3600, 2 * 3600])
+        self.assertEqual(spans[0][0], start + pd.Timedelta(hours=2))
 
     @patch("agentweather.storage.hopsworks.sleep")
     def test_retry_only_failed_upsert(self, sleep):

@@ -28,7 +28,7 @@ AIR_FIELDS = (
 LOOKBACK_HOURS = 26
 LIVE_WRITE_HOURS = 96
 BACKFILL_CHUNK_DAYS = 28
-AIR_REQUEST_DAYS = 7
+AIR_REQUEST_HOURS = 24
 HOUR = pd.Timedelta(hours=1)
 
 
@@ -64,6 +64,9 @@ class Batch:
         frames = []
         for rows, suffix in ((self.weather, "weather_raw"), (self.air, "air_raw"),
                              (self.features, "hourly")):
+            if rows.empty:
+                frames.append(rows)
+                continue
             group = store.feature_store.get_feature_group(
                 name="agentweather_" + suffix, version=INGESTION_GROUP_VERSION
             )
@@ -105,6 +108,7 @@ def collect(
     end: pd.Timestamp,
     *,
     historical: bool,
+    store: HopsworksStore | None = None,
 ) -> Batch:
     """Build [start, end) with an extra lookback for rolling features."""
     if not settings.openweather_api_key:
@@ -130,21 +134,17 @@ def collect(
         raise ProviderError(f"Open-Meteo: {exc}") from None
 
     try:
-        air_records = []
-        cursor = read_start
-        while cursor < end:
-            request_end = min(cursor + pd.Timedelta(days=AIR_REQUEST_DAYS), end)
-            payload = openweather.fetch_history(
-                *weather_args, settings.openweather_api_key, cursor.to_pydatetime(),
-                (request_end - pd.Timedelta(seconds=1)).to_pydatetime(),
-            )
-            air_records.extend(openweather.hourly_records(payload, location_id=location.id))
-            cursor = request_end
+        air_records = _collect_air(settings, location, read_start, end, store)
     except ProviderError as exc:
         raise ProviderError(f"OpenWeather air pollution: {exc}") from None
 
     weather = _source_frame(weather_records, WEATHER_FIELDS, read_start, end, "Open-Meteo")
     air = _source_frame(air_records, AIR_FIELDS, read_start, end, "OpenWeather air pollution")
+    if not historical:
+        latest = end - HOUR
+        if not ((weather.timestamp.eq(latest) & weather.temperature_c.notna()).any()
+                and (air.timestamp.eq(latest) & air.aqi_openweather_1_5.notna()).any()):
+            raise ProviderError(f"Weather or AQI is missing for the completed hour {latest}.")
     fused = align_hourly_sources(
         weather.drop(columns=["reported_at"]).to_dict("records"),
         air.drop(columns=["reported_at"]).to_dict("records"),
@@ -168,6 +168,53 @@ def collect(
         frame["longitude"] = location.longitude
         frame["ingested_at"] = finished
     return Batch(*(_window(frame, start, end) for frame in (weather, air, features)))
+
+
+def _collect_air(
+    settings: Settings, location: Location, start: pd.Timestamp, end: pd.Timestamp,
+    store: HopsworksStore | None,
+) -> list[dict]:
+    """Reuse stored readings and fetch only absent hours in small requests."""
+    cached: list[dict] = []
+    saved_hours = pd.DatetimeIndex([], tz="UTC")
+    if store is not None:
+        group = store.feature_store.get_feature_group(
+            name="agentweather_air_raw", version=INGESTION_GROUP_VERSION
+        )
+        if group is not None:
+            since = int(start.timestamp() * 1000)
+            rows = read_query(group.filter(group["ingested_at_ms"] >= since))
+            rows = rows.loc[rows.location_id.eq(location.id)].copy()
+            rows["timestamp"] = pd.to_datetime(rows.timestamp, utc=True)
+            rows = _window(rows, start, end)
+            rows = rows.sort_values("ingested_at_ms").drop_duplicates("timestamp", keep="last")
+            saved_hours = pd.DatetimeIndex(rows.timestamp)
+            columns = ["location_id", "timestamp", "source", "fetched_at", *AIR_FIELDS]
+            cached = rows[columns].to_dict("records")
+
+    requested = pd.date_range(start, end, freq="h", inclusive="left")
+    missing = requested.difference(saved_hours)
+    cursor = 0
+    received: list[dict] = []
+    while cursor < len(missing):
+        first = missing[cursor]
+        stop = cursor + 1
+        while (stop < len(missing) and stop - cursor < AIR_REQUEST_HOURS
+               and missing[stop] - missing[stop-1] == HOUR):
+            stop += 1
+        last = missing[stop-1]
+        payload = openweather.fetch_history(
+            location.latitude, location.longitude, settings.openweather_api_key,
+            first.to_pydatetime(), (last + HOUR - pd.Timedelta(seconds=1)).to_pydatetime(),
+        )
+        for reading in openweather.hourly_records(payload, location_id=location.id):
+            hour = pd.Timestamp(reading["timestamp"]).floor("h")
+            if first <= hour <= last:
+                received.append(reading)
+        cursor = stop
+    print(f"OpenWeather history: {len(cached)} stored, {len(received)} fetched "
+          f"for {len(missing)} missing input hours.", flush=True)
+    return cached + received
 
 
 def _source_frame(
@@ -227,11 +274,13 @@ def main() -> None:
         location = Location.resolve(settings)
         store = None
         for start, end in windows:
-            batch = collect(settings, location, start, end, historical=args.command == "backfill")
-            if not args.dry_run:
-                if store is None:
-                    store = HopsworksStore.connect(settings)
-                if args.command == "hourly":
+            if not args.dry_run and store is None:
+                store = HopsworksStore.connect(settings)
+            historical = args.command == "backfill"
+            batch = collect(settings, location, start, end, historical=historical,
+                            store=None if historical else store)
+            if store is not None:
+                if not historical:
                     batch = batch.missing_only(store)
                 batch.write(store)
                 # Preserve the completed hour captured before network calls across CI steps.
