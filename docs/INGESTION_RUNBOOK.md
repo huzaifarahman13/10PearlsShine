@@ -40,6 +40,11 @@ The public repository uses standard GitHub-hosted Linux runners. The freshness c
 
 ## Troubleshooting
 
+**OpenWeather history times out.** Check whether small history requests still succeed. Hourly collection reports stored and fetched counts. If a new completed hour is unavailable, the workflow keeps the previous dashboard snapshot and retries through the next freshness check.
+
+**A Hopsworks write never finishes.** Open the project’s Jobs view and inspect the affected group's latest offline materialization. A job stuck in `INITIALIZING` with `WAITING_FOR_POD` can prevent a new materialization from starting. Confirm its submission time and worker status. Stop the specific abandoned execution once you have confirmed that it has no active worker, then rerun ingestion. The repair skips timestamps already committed. Confirm that both raw groups and the derived feature group have advanced before relying on the dashboard.
+
+
 Inspect the failing job step and the Actions summary. A successful ingestion can precede a failed agent run. Rerunning the job refreshes the same provider keys and skips a forecast already committed at that origin. For a missed date, use the ingestion backfill command in the README. Pause the hourly schedule or scheduled training using the corresponding Actions variable if provider capacity runs low. Manually triggered jobs still work when their schedules are paused.
 
 [GitHub runner billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions) · [GitHub scheduling notes](https://docs.github.com/en/actions/how-tos/troubleshoot-workflows#scheduled-workflow-delays)
