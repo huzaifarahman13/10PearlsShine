@@ -6,6 +6,12 @@ A 24-hour weather and air-quality forecast for Islamabad. The system collects da
 
 [![AgentWeather forecast preview. Open the live dashboard.](docs/dashboard-preview.png)](https://huzaifarahman13.github.io/agentweather-islamabad/)
 
+## Evaluate locally
+
+Run `python -m agentweather.demo` after installing the dependencies below. The demo uses labeled synthetic inputs and runs the same feature transformations, three model families, four LangGraph agents and dashboard exporter. Open `reports/generated/demo/index.html` and inspect the accompanying scores and forecast ledger. It requires no credentials.
+
+The public site labels an elapsed snapshot as archived. See the [operations guide](docs/INGESTION_RUNBOOK.md#troubleshooting) for restoring hosted writes.
+
 ## Dashboard
 
 | View | Try it |

@@ -77,28 +77,61 @@ class Batch:
             # Ingestion time is always at or after a completed observation.
             saved = read_query(group.filter(group["ingested_at_ms"] >= since))
             saved = saved.loc[saved.location_id == rows.location_id.iloc[0]]
-            existing = pd.to_datetime(saved.timestamp, utc=True)
-            frames.append(rows.loc[~rows.timestamp.isin(existing)].copy())
+            saved = saved.assign(timestamp=pd.to_datetime(saved.timestamp, utc=True))
+            replace = ~rows.timestamp.isin(saved.timestamp)
+            if suffix != "hourly":
+                metrics = AIR_FIELDS if suffix == "air_raw" else WEATHER_FIELDS
+                columns = [key for key in metrics if key in saved and key in rows]
+                if columns:
+                    old_complete = saved.groupby("timestamp")[columns].count().gt(0)
+                    old_present = old_complete.reindex(rows.timestamp, fill_value=False)
+                    old_present.index = rows.index
+                    new_present = rows[columns].notna()
+                    improved = (~old_present & new_present).any(axis=1)
+                    regressed = (old_present & ~new_present).any(axis=1)
+                    replace |= improved & ~regressed
+            if suffix == "hourly":
+                quality_flags = [
+                    col for col in rows if col.endswith(("_missing", "_imputed")) and col in saved
+                ]
+                if quality_flags:
+                    prior = saved.set_index("timestamp")[quality_flags].reindex(rows.timestamp)
+                    prior.index = rows.index
+                    old_flags = prior.eq(True)
+                    new_flags = rows[quality_flags].eq(True)
+                    improved = (old_flags & ~new_flags).any(axis=1)
+                    regressed = (~old_flags & new_flags).any(axis=1)
+                    replace |= improved & ~regressed
+            frames.append(rows.loc[replace].copy())
         return Batch(*frames)
 
     def write(self, store: HopsworksStore) -> None:
         keys = ["location_id", "timestamp"]
-        jobs = {}
-        for frame, name, primary_key, description in (
-            (self.weather, "agentweather_weather_raw", [*keys, "source"], "Provider weather records"),
-            (self.air, "agentweather_air_raw", [*keys, "source"], "Provider air pollution records"),
-            (self.features, "agentweather_hourly", keys, "Aligned hourly features"),
-        ):
+        def submit(frame, name, primary_key, description):
             if frame.empty:
-                continue
+                return None
             ingested = pd.to_datetime(frame["ingested_at"], utc=True)
             epoch_ms = ingested.astype("datetime64[ns, UTC]").astype("int64") // 1_000_000
-            jobs[name] = store.write_frame(
+            return store.write_frame(
                 frame.assign(ingested_at_ms=epoch_ms), name=name, primary_key=primary_key,
                 event_time="timestamp", precombine_key="ingested_at_ms",
                 description=description, version=INGESTION_GROUP_VERSION, wait=False,
             )
-        store.wait_for_writes(jobs)
+
+        raw = {}
+        for frame, name, primary_key, description in (
+            (self.weather, "agentweather_weather_raw", [*keys, "source"], "Provider weather records"),
+            (self.air, "agentweather_air_raw", [*keys, "source"], "Provider air pollution records"),
+        ):
+            if not frame.empty:
+                raw[name] = submit(frame, name, primary_key, description)
+        store.wait_for_writes(raw)
+
+        # Keep labels visible before committing new feature hours.
+        if not self.features.empty:
+            name = "agentweather_hourly"
+            job = submit(self.features, name, keys, "Aligned hourly features")
+            store.wait_for_writes({name: job})
 
 
 def collect(
@@ -145,6 +178,12 @@ def collect(
         if not ((weather.timestamp.eq(latest) & weather.temperature_c.notna()).any()
                 and (air.timestamp.eq(latest) & air.aqi_openweather_1_5.notna()).any()):
             raise ProviderError(f"Weather or AQI is missing for the completed hour {latest}.")
+    return build_batch(settings, location, weather, air, start, end)
+
+
+def build_batch(settings, location, weather, air, start, end):
+    """Align source records and compute features with the normal pipeline."""
+    read_start = start - LOOKBACK_HOURS * HOUR
     fused = align_hourly_sources(
         weather.drop(columns=["reported_at"]).to_dict("records"),
         air.drop(columns=["reported_at"]).to_dict("records"),
@@ -188,6 +227,8 @@ def _collect_air(
             rows["timestamp"] = pd.to_datetime(rows.timestamp, utc=True)
             rows = _window(rows, start, end)
             rows = rows.sort_values("ingested_at_ms").drop_duplicates("timestamp", keep="last")
+            # Empty AQI entries are not reusable readings. Ask the provider again.
+            rows = rows.loc[rows.aqi_openweather_1_5.notna()]
             saved_hours = pd.DatetimeIndex(rows.timestamp)
             columns = ["location_id", "timestamp", "source", "fetched_at", *AIR_FIELDS]
             cached = rows[columns].to_dict("records")

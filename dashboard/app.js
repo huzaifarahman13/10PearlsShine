@@ -23,6 +23,14 @@ const time = (v, day = true) =>
     hourCycle: "h23",
   });
 const times = d.values.map((_, i) => (d.start ? Date.parse(d.start) : Date.parse(d.origin) + 3600000) + 3600000 * i);
+const demo = d.data_mode === "demo";
+const providerPreview = d.data_mode === "provider-preview";
+const forecastState = (now = Date.now()) => {
+  if (demo || providerPreview) return "preview";
+  if (now >= times.at(-1) + 3600000) return "expired";
+  return now >= times[0] ? "underway" : "future";
+};
+let displayedState;
 const paths = [
   "M3 8h12a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h6a3 3 0 1 1-3 3",
   "M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0M12 8v10M18 5h3M18 9h2",
@@ -111,9 +119,17 @@ function render() {
         `<a href="#${k}" class="${k === page ? "active" : ""}">${v}</a>`,
     )
     .join("");
-  const late = Date.now() >= times[0];
-  $("status").innerHTML =
-    `<div class="row"><span class="${late ? "late" : ""}">${late ? "Older forecast · " + time(d.origin) + " origin · Published " : '<i class="dot"></i>Published '}${time(d.published)} PKT</span><span>${d.model} v${d.version} · 24 hours</span></div>`;
+  displayedState = forecastState();
+  const labels = {
+    expired: "Archived forecast · all forecast hours elapsed",
+    underway: "Forecast in progress",
+    preview: demo ? "Evaluator demo · synthetic data" : "Provider preview · cloud writes paused",
+    future: "Upcoming forecast",
+  };
+  const className = displayedState === "future" ? "" : "late";
+  const dot = displayedState === "future" ? '<i class="dot"></i>' : "";
+  $("status").innerHTML = `<div class="row"><span class="${className}">${dot}${labels[displayedState]}</span><span>${d.model} v${d.version}</span></div>
+  <p>Input hour ${time(d.origin)} PKT · Forecast generated ${time(d.published)} PKT · Valid ${time(times[0])}–${time(times.at(-1) + 3600000)} PKT</p>`;
   $("app").innerHTML = { forecast, activity, insights, monitor }[page]();
   if ($("metric"))
     $("metric").onchange = (e) => {
@@ -133,12 +149,13 @@ function render() {
     };
 }
 function forecast() {
-  return `<section class="hero">${landscape()}<h1>Islamabad</h1><small id="date"></small><div class="temp" id="temp"></div><span class="tag" id="range"></span><a class="tag alert" href="#activity">${d.alerts.length} alert${d.alerts.length === 1 ? "" : "s"} ↗</a></section>
-<div class="tiles" id="tiles"></div><div class="columns"><div><section class="panel"><div class="row"><h2>Hourly outlook</h2><select id="metric" aria-label="Chart metric">${options()}</select></div><div class="chart" id="chart"></div>${scrub()}<details><summary>All 24 hours</summary>${table(
+  const archived = displayedState === "expired";
+  return `<section class="hero">${landscape()}<h1>Islamabad</h1><small id="date"></small><div class="temp" id="temp"></div><span class="tag" id="range"></span><a class="tag alert" href="#activity">${archived ? "Archived advisories" : d.alerts.length + (d.alerts.length === 1 ? " alert" : " alerts")} ↗</a></section>
+<div class="tiles" id="tiles"></div><div class="columns"><div><section class="panel"><div class="row"><h2>${archived ? "Archived hourly outlook" : "Hourly outlook"}</h2><select id="metric" aria-label="Chart metric">${options()}</select></div><div class="chart" id="chart"></div>${scrub()}<details><summary>All 24 hours</summary>${table(
     ["PKT", ...names],
     d.values.map((r, j) => [time(times[j]), ...r.map((x, i) => val(i, x))]),
   )}</details></section></div>
-<section class="panel"><div class="eyebrow">Weather desk · ${time(d.report.start || Date.parse(d.report.origin_utc) + 3600000)}</div><h2>Islamabad briefing</h2><p>${esc(d.report.text).replace("elevated uv", "elevated UV")}</p><a href="#activity" class="tag">View advisories ↗</a></section></div>`;
+<section class="panel"><div class="eyebrow">Weather desk · ${time(d.report.start || Date.parse(d.report.origin_utc) + 3600000)}</div><h2>${archived ? "Archived Islamabad briefing" : "Islamabad briefing"}</h2><p>${esc(d.report.text).replace("elevated uv", "elevated UV")}</p><a href="#activity" class="tag">View advisories ↗</a></section></div>`;
 }
 function scrub() {
   return (
@@ -227,7 +244,7 @@ function activity() {
     weather_report: "Weather report",
     drift: "Drift",
   };
-  return `<h1>Agent activity</h1><div class="columns"><section class="panel"><div class="row"><h2>Advisories</h2><select id="audience" aria-label="Advice for">${Object.entries(
+  return `<h1>Agent activity</h1><div class="columns"><section class="panel"><div class="row"><h2>${displayedState === "expired" ? "Archived advisories" : "Advisories"}</h2><select id="audience" aria-label="Advice for">${Object.entries(
     {
       general_public: "General public",
       sensitive_groups: "Sensitive groups",
@@ -240,7 +257,7 @@ function activity() {
     )
     .join("")}</select></div>
 ${d.alerts.map((a) => `<div class="notice"><h3>${esc(a.title)}</h3><p>${esc(a.advice[audience])}</p>Peak ${val(fields.indexOf(a.metric), a.peak)} at ${time(a.peak_utc)} PKT<details><summary>Affected hours (${a.hours_utc.length})</summary>${a.hours_utc.map((t) => time(t)).join(" · ")}</details></div>`).join("") || "<p>No screening thresholds reached.</p>"}
-<small>Experimental screening rules for this project. Check local advisories before making plans.</small></section>
+<small>${displayedState === "expired" ? "These advisories apply to an elapsed forecast window." : "Experimental screening rules for this project."} See <a href="https://www.pmd.gov.pk/">official advisories</a> for current guidance.</small></section>
 <section class="panel"><h2>Latest run</h2>${Object.keys(labels)
     .map((k) => {
       let a = d.agents.find((a) => a.agent === k);
@@ -274,7 +291,7 @@ function insights() {
 ${d.validation?.length ? `<section class="panel"><h2>Deployed model · ${d.model} v${d.version}</h2>
 <p>${names[metric]} · Validation ending ${time(d.validation_end)} PKT · Direct leads 1–24 h</p>
 ${table(["RMSE","MAE","R²","Pairs"], d.validation.filter(s => s.metric === fields[metric]).map(s => [fmt(s.rmse,3),fmt(s.mae,3),fmt(s.r2,3),s.n]))}</section>` : ""}
-<section class="panel"><h2>Model comparison · Pilot week</h2><p>6–12 December 2026 · ${names[metric]}. Lower RMSE and MAE indicate smaller errors. Higher R² indicates a better fit.</p>${table(
+<section class="panel"><h2>${demo ? "Model comparison · Synthetic holdout" : "Model comparison · Pilot week"}</h2><p>${demo ? "Credential-free demo" : "6–12 December 2026"} · ${names[metric]}. Lower RMSE and MAE indicate smaller errors. Higher R² indicates a better fit.</p>${table(
     ["Model", "RMSE", "MAE", "R²", "Pairs"],
     d.scores
       .filter((s) => s.metric === fields[metric])
@@ -372,6 +389,9 @@ function start() {
 }
 $("refresh").onclick = () => location.reload();
 window.onhashchange = start;
+window.setInterval(() => {
+  if (displayedState !== forecastState()) start();
+}, 30000);
 window.onresize = () => {
   if (page === "forecast") chart();
 };

@@ -77,7 +77,7 @@ def explain(champion, data, forecast):
     return {"labels": labels, "parts": np.stack([baseline, a, b], axis=2).round(6).tolist()}
 
 
-def build(rows, champion, data, output):
+def build(rows, champion, data, output, *, data_mode="production", scores=None):
     state = previous_state(rows)
     origin = pd.Timestamp(state["origin_utc"])
     current = rows[(rows.origin_utc == origin) & (rows.model_version == state["version"])]
@@ -109,6 +109,7 @@ def build(rows, champion, data, output):
             parts.extend(explanation["parts"][selection])
         explanation["parts"] = parts
     snapshot = {
+        "data_mode": data_mode,
         "start": forecast.index[0].isoformat(),
         "validation": getattr(champion, "manifest", {}).get("validation", []),
         "validation_end": getattr(champion, "manifest", {}).get("validation_end_utc"),
@@ -122,7 +123,8 @@ def build(rows, champion, data, output):
     }
     for name, path in (("eda","eda_coverage"), ("scores","training/scores_by_metric"),
                        ("quality","alert_replay"), ("correlations","eda_correlations")):
-        snapshot[name] = json.loads(pd.read_csv(f"reports/{path}.csv").to_json(orient="records"))
+        table = scores if name == "scores" and scores is not None else pd.read_csv(f"reports/{path}.csv")
+        snapshot[name] = json.loads(table.to_json(orient="records"))
     path = Path(output)
     path.parent.mkdir(parents=True, exist_ok=True)
     for image in ('daily_patterns', 'timeseries', 'distributions'):
@@ -157,17 +159,18 @@ def verify_public():
     raise RuntimeError("GitHub Pages has not served the exported outlook. Check Pages deployment.")
 
 
-def publish():
+def publish(*, ui_only=False):
     """Publish only the static site using the caller's Git credentials."""
     url = "https://github.com/huzaifarahman13/agentweather-islamabad.git"
-    files = ("index.html", "style.css", "app.js", "outlook.js",
-             "daily_patterns.png", "timeseries.png", "distributions.png")
+    files = ("index.html", "style.css", "app.js")
+    if not ui_only:
+        files += ("outlook.js", "daily_patterns.png", "timeseries.png", "distributions.png")
     with TemporaryDirectory(prefix="islamabad-pages-") as folder:
         def git(*args):
             subprocess.run(["git", *args], cwd=folder, check=True)
         git("clone", "--depth=1", "--branch", "main", url, ".")
         current = Path(folder) / "outlook.js"
-        if current.exists() and _snapshot_origin(current) > _snapshot_origin(Path("dashboard/outlook.js")):
+        if not ui_only and current.exists() and _snapshot_origin(current) > _snapshot_origin(Path("dashboard/outlook.js")):
             print("Public forecast already has a newer origin.")
             return
         for file in files:
@@ -177,10 +180,13 @@ def publish():
             print("Published files already match.")
             return
         git("-c", "user.name=AgentWeather", "-c", "user.email=huzaifarahman13@users.noreply.github.com",
-            "commit", "-m", "Refresh public Islamabad forecast")
-        snapshot = json.loads(current.read_text(encoding="utf-8").strip().removeprefix("window.outlook=").removesuffix(";"))
-        if pd.Timestamp(snapshot["start"]) <= pd.Timestamp.now(tz="UTC"):
-            raise ValueError("First target elapsed before push. Refresh hourly ingestion.")
+            "commit", "-m", "Update forecast dashboard interface" if ui_only else "Refresh public Islamabad forecast")
+        if not ui_only:
+            snapshot = json.loads(current.read_text(encoding="utf-8").strip().removeprefix("window.outlook=").removesuffix(";"))
+            if snapshot.get("data_mode", "production") != "production":
+                raise ValueError("Only a production snapshot can be published.")
+            if pd.Timestamp(snapshot["start"]) <= pd.Timestamp.now(tz="UTC"):
+                raise ValueError("First target elapsed before push. Refresh hourly ingestion.")
         git("push", "origin", "main")
 
 
@@ -189,14 +195,15 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--publish", action="store_true", help="Build and update the public Pages site.")
     mode.add_argument("--publish-only", action="store_true", help="Publish an already built snapshot.")
+    mode.add_argument("--publish-ui-only", action="store_true", help="Update UI files while preserving the public snapshot.")
     parser.add_argument("--require-current", action="store_true", help="Do not export a stale ledger snapshot.")
     mode.add_argument("--verify-public", action="store_true", help="Compare public Pages with the local export.")
     args = parser.parse_args()
     if args.verify_public:
         verify_public()
         return
-    if args.publish_only:
-        publish()
+    if args.publish_only or args.publish_ui_only:
+        publish(ui_only=args.publish_ui_only)
         return
     settings = Settings.from_env()
     store = HopsworksStore.connect(settings)

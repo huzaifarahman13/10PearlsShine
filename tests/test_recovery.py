@@ -1,5 +1,5 @@
 from unittest import TestCase
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import numpy as np
 import pandas as pd
@@ -115,6 +115,40 @@ class RecoveryTests(TestCase):
         self.assertEqual([int((last-first).total_seconds()) + 1 for first, last in spans],
                          [24 * 3600, 2 * 3600])
         self.assertEqual(spans[0][0], start + pd.Timedelta(hours=2))
+
+    def test_late_source_repairs_a_feature_without_degrading_another_field(self):
+        times = pd.date_range("2026-12-01", periods=3, freq="h", tz="UTC")
+        saved = pd.DataFrame({"timestamp": times, "location_id": "islamabad_pk",
+                              "aqi_missing": [True, True, False], "weather_missing": False})
+        repaired = saved.assign(aqi_missing=False, weather_missing=[False, True, False])
+        store = MagicMock()
+        group = store.feature_store.get_feature_group.return_value
+        group.__getitem__.return_value = 9999999999999
+        group.filter.return_value.read.return_value = saved
+        missing = Batch(pd.DataFrame(), pd.DataFrame(), repaired).missing_only(store)
+        self.assertEqual(list(missing.features.timestamp), [times[0]])
+
+    def test_raw_writes_complete_before_features_are_submitted(self):
+        t = pd.Timestamp("2026-12-01T01:00Z")
+        frame = pd.DataFrame({"timestamp": [t], "location_id": ["islamabad_pk"],
+                              "ingested_at": [t]})
+        store = MagicMock()
+        job = store.write_frame.return_value
+        Batch(frame, frame, frame).write(store)
+        self.assertEqual(
+            [(entry[0], entry.kwargs.get("name")) for entry in store.mock_calls],
+            [("write_frame", "agentweather_weather_raw"), ("write_frame", "agentweather_air_raw"),
+             ("wait_for_writes", None), ("write_frame", "agentweather_hourly"),
+             ("wait_for_writes", None)],
+        )
+        self.assertEqual(store.wait_for_writes.call_args_list[0], call({
+            "agentweather_weather_raw": job, "agentweather_air_raw": job,
+        }))
+        store.wait_for_writes.side_effect = RuntimeError("raw commit failed")
+        store.reset_mock()
+        with self.assertRaisesRegex(RuntimeError, "raw commit failed"):
+            Batch(frame, frame, frame).write(store)
+        self.assertEqual(store.write_frame.call_count, 2)
 
     @patch("agentweather.storage.hopsworks.sleep")
     def test_retry_only_failed_upsert(self, sleep):

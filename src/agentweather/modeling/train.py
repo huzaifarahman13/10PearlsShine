@@ -91,6 +91,33 @@ def _registry_run(
     return {**state, "promoted": True, "family": winner, "champion_version": model.version}
 
 
+def training_windows(n_hours):
+    """Return disjoint train and validation origin sets for a chronological split."""
+    split = int(n_hours * 0.75)
+    training_origins = np.arange(LOOKBACK - 1, split - HORIZON)
+    validation_origins = np.arange(split - 1, n_hours - HORIZON)
+    if not training_origins.size or not validation_origins.size:
+        raise ValueError("Choose a date range with enough hours for the 24-hour input and validation windows.")
+    return split, training_origins, validation_origins
+
+
+def fit_holdout(data, split, training_origins, validation_origins, timezone):
+    """Use the same estimators and persistence baseline in production and the demo."""
+    predictions = {"previous_day": previous_day(data.observed.to_numpy(), validation_origins)}
+    models = {}
+    factories = {
+        "sarimax": lambda: SarimaxForecast.fit(data, split, timezone),
+        "ridge": lambda: RidgeForecast.fit(data, training_origins, split),
+        "lstm": lambda: LstmForecast.fit(data, training_origins, split),
+    }
+    for name, fit in factories.items():
+        print(f"Training {name} on the earlier hours.", flush=True)
+        model = fit()
+        models[name] = model
+        predictions[name] = model.predict(data, validation_origins)
+    return models, predictions
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--start", type=date.fromisoformat)
@@ -113,27 +140,15 @@ def main() -> None:
     else:
         data = load_hourly(args.start, args.end, settings=settings, store=store)
     n_hours = len(data.observed)
-    split = int(n_hours * 0.75)
-    training_origins = np.arange(LOOKBACK - 1, split - HORIZON)
-    validation_origins = np.arange(split - 1, n_hours - HORIZON)
-    if not training_origins.size or not validation_origins.size:
-        parser.error("Choose a date range with enough hours for the 24-hour input and validation windows.")
-
+    try:
+        split, training_origins, validation_origins = training_windows(n_hours)
+    except ValueError as exc:
+        parser.error(str(exc))
     actuals = data.observed.to_numpy()
     truth = actuals[target_hours(validation_origins)]
-    baseline = previous_day(actuals, validation_origins)
-    predictions = {"previous_day": baseline}
-    models = {}
-    factories = {
-        "sarimax": lambda: SarimaxForecast.fit(data, split, settings.city_timezone),
-        "ridge": lambda: RidgeForecast.fit(data, training_origins, split),
-        "lstm": lambda: LstmForecast.fit(data, training_origins, split),
-    }
-    for name, fit in factories.items():
-        print(f"Training {name} on the earlier hours.", flush=True)
-        model = fit()
-        models[name] = model
-        predictions[name] = model.predict(data, validation_origins)
+    models, predictions = fit_holdout(data, split, training_origins, validation_origins,
+                                     settings.city_timezone)
+    baseline = predictions["previous_day"]
 
     incumbent = load_champion(store) if args.register else None
     if incumbent:

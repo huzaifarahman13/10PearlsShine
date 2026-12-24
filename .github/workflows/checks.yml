@@ -19,7 +19,13 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Run automated tests
         run: python -m unittest discover -s tests -v
-      - name: Check dashboard syntax
-        run: node --check dashboard/app.js
+      - name: Reproduce the credential-free evaluator demo
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+          OMP_NUM_THREADS: '1'
+          MKL_NUM_THREADS: '1'
+        run: python -m agentweather.demo
+      - name: Test dashboard freshness and archive states
+        run: node --test tests/dashboard_status.test.cjs
       - name: Check repository documentation links
         run: python .github/check_links.py

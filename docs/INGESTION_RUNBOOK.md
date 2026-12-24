@@ -40,6 +40,10 @@ The public repository uses standard GitHub-hosted Linux runners. The freshness c
 
 ## Troubleshooting
 
+**Hopsworks reports a frozen project quota.** A Spark driver rejected with `exceeded quota: frozen` and zero CPU and memory is blocked by provider compute access. Confirm the account state with Hopsworks. After compute is available, run ingestion, verify both raw groups and the derived group, and confirm that the new forecast and alerts are publicly visible before judging availability. Backfill any missing UTC dates beyond the last 96 completed hours.
+
+**Check the app while cloud writes are blocked.** Run `python -m agentweather.demo` for a credential-free reproduction. Use `--live --output reports/generated/live-preview` to test current providers and the readable registry, if configured. Both commands export a local snapshot without publishing or writing to Hopsworks. The live preview has no access to recent ledger history, so forecast-error drift remains unscored. A UI-only deployment can update the archive notice without replacing the production snapshot.
+
 **OpenWeather history times out.** Check whether small history requests still succeed. Hourly collection reports stored and fetched counts. If a new completed hour is unavailable, the workflow keeps the previous dashboard snapshot and retries through the next freshness check.
 
 **A Hopsworks write never finishes.** Open the project’s Jobs view and inspect the affected group's latest offline materialization. A job stuck in `INITIALIZING` with `WAITING_FOR_POD` can prevent a new materialization from starting. Confirm its submission time and worker status. Stop the specific abandoned execution once you have confirmed that it has no active worker, then rerun ingestion. The repair skips timestamps already committed. Confirm that both raw groups and the derived feature group have advanced before relying on the dashboard.
