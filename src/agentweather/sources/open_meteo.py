@@ -124,3 +124,48 @@ def _utc_iso(value: str) -> str:
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=timezone.utc)
     return parsed.astimezone(timezone.utc).isoformat()
+
+
+# OpenWeather pollutant thresholds in micrograms per cubic metre.
+# https://openweathermap.org/api/air-pollution
+AIR_BANDS = {
+    "pm2_5": ("pm2_5_ug_m3", (10, 25, 50, 75)),
+    "pm10": ("pm10_ug_m3", (20, 50, 100, 200)),
+    "nitrogen_dioxide": ("no2_ug_m3", (40, 70, 150, 200)),
+    "sulphur_dioxide": ("so2_ug_m3", (20, 80, 250, 350)),
+    "ozone": ("o3_ug_m3", (60, 100, 140, 180)),
+    "carbon_monoxide": ("co_ug_m3", (4400, 9400, 12400, 15400)),
+}
+
+
+def air_estimates(location, hours):
+    """Use complete CAMS pollutant vectors only. Never substitute EU or US AQI."""
+    import math
+    from bisect import bisect_right
+    import pandas as pd
+
+    payload = get_json("https://air-quality-api.open-meteo.com/v1/air-quality", {
+        "latitude": location.latitude, "longitude": location.longitude, "timezone": "UTC",
+        "start_date": hours[0].date().isoformat(), "end_date": hours[-1].date().isoformat(),
+        "hourly": ",".join(AIR_BANDS),
+    })
+    fetched = datetime.now(timezone.utc).isoformat()
+    data = payload.get("hourly") or {}
+    records = {}
+    for i, stamp in enumerate(data.get("time", [])):
+        hour = pd.Timestamp(_utc_iso(stamp))
+        if hour not in hours:
+            continue
+        row = {"timestamp": hour.isoformat(), "fetched_at": fetched, "location_id": location.id,
+               "source": "open_meteo_cams_estimate", "no_ug_m3": None, "nh3_ug_m3": None}
+        bands = []
+        for field, (name, thresholds) in AIR_BANDS.items():
+            values = data.get(field) or []
+            if i >= len(values) or values[i] is None or not math.isfinite(values[i]) or values[i] < 0:
+                break
+            row[name] = values[i]
+            bands.append(1 + bisect_right(thresholds, values[i]))
+        else:
+            row["aqi_openweather_1_5"] = max(bands)
+            records[hour] = row
+    return records

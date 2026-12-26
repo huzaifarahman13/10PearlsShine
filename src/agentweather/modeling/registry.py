@@ -40,7 +40,7 @@ def load_champion(store: HopsworksStore, version: int | None = None) -> Champion
     folder = Path(chosen.download())
     manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
     if (manifest["metric_fields"] != list(METRICS)
-            or manifest["feature_group_version"] != INGESTION_GROUP_VERSION):
+            or manifest["feature_group_version"] not in (INGESTION_GROUP_VERSION, 3)):
         raise ValueError("The champion needs a different feature or target schema.")
     reference = folder / "monitoring.json"
     monitoring = json.loads(reference.read_text(encoding="utf-8")) if reference.exists() else None

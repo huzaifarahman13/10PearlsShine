@@ -42,11 +42,24 @@
       Islamabad, Pakistan · Times in PKT (UTC+5) · Experimental student forecast
       · Check <a href="https://www.pmd.gov.pk/">official advisories</a
       ><br />Weather data by <a href="https://open-meteo.com/">Open-Meteo</a> ·
-      Air quality by <a href="https://openweathermap.org/">OpenWeather</a> ·
+      Air quality by <a href="https://openweathermap.org/">OpenWeather</a> and <a href="https://open-meteo.com/en/docs/air-quality-api">CAMS via Open-Meteo</a> ·
       Adapted under
       <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
     </footer>
-    <script src="outlook.js"></script>
-    <script src="app.js"></script>
+    <script>
+      // Keep a working offline export and avoid reusing an old Pages response.
+      const snapshot = document.createElement("script");
+      snapshot.src = location.protocol === "file:" ? "outlook.js" : "outlook.js?t=" + Date.now();
+      snapshot.onload = () => {
+        const app = document.createElement("script");
+        app.src = "app.js";
+        document.body.appendChild(app);
+      };
+      snapshot.onerror = () => {
+        document.getElementById("app").textContent = "Forecast unavailable. Retrying in one minute.";
+        setTimeout(() => location.reload(), 60000);
+      };
+      document.body.appendChild(snapshot);
+    </script>
   </body>
 </html>

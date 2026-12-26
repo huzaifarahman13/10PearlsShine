@@ -121,6 +121,7 @@ def build(rows, champion, data, output, *, data_mode="production", scores=None):
                    for a in agents],
         "explanation": explanation,
     }
+    snapshot["air_source"] = data.air_source
     for name, path in (("eda","eda_coverage"), ("scores","training/scores_by_metric"),
                        ("quality","alert_replay"), ("correlations","eda_correlations")):
         table = scores if name == "scores" and scores is not None else pd.read_csv(f"reports/{path}.csv")
@@ -220,6 +221,10 @@ def main():
     start = origin - pd.Timedelta(hours=119)
     history = load_hourly(start.date(), origin.date(), settings=settings, store=store)
     data = HourlyData(history.features.loc[start:origin], history.observed.loc[start:origin])
+    air = store.read_frame(name="agentweather_air_raw", version=2)
+    latest_air = air.loc[pd.to_datetime(air.timestamp, utc=True).eq(origin)]
+    if not latest_air.empty:
+        data.air_source = latest_air.sort_values("ingested_at_ms").iloc[-1].source
     build(rows, champion, data, "dashboard/outlook.js")
     if args.require_current:
         if pd.Timestamp(state["forecast_start"]) <= pd.Timestamp.now(tz="UTC"):

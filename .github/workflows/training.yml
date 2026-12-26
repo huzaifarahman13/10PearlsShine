@@ -23,6 +23,9 @@ jobs:
       group: agentweather-store
       cancel-in-progress: false
     env:
+      AGENTWEATHER_STORAGE: parquet
+      CITY_LAT: '33.72148'
+      CITY_LON: '73.04329'
       OPENBLAS_NUM_THREADS: '1'
       OMP_NUM_THREADS: '1'
       MKL_NUM_THREADS: '1'
@@ -41,9 +44,9 @@ jobs:
           HOPSWORKS_PROJECT_NAME: ${{ vars.HOPSWORKS_PROJECT_NAME }}
           HOPSWORKS_HOST: ${{ vars.HOPSWORKS_HOST }}
         run: |
-          agentweather-ingest hourly || {
+          python -m agentweather.ingestion.live --training || {
             sleep 20
-            agentweather-ingest hourly
+            python -m agentweather.ingestion.live --training
           }
       - name: Compare trained models to the current champion
         env:

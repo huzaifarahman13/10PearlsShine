@@ -14,6 +14,10 @@ CITY = "islamabad_pk"
 
 
 def read_history(store: HopsworksStore, now: pd.Timestamp) -> pd.DataFrame:
+    from agentweather.storage.parquet import ParquetStore
+    if isinstance(store, ParquetStore):
+        rows = store.read_frame(name=GROUP)
+        return rows.loc[rows.location_id.eq(CITY) & (rows.origin_utc >= now - pd.Timedelta(days=5))].copy()
     group = store.feature_store.get_feature_group(name=GROUP, version=1)
     if group is None:
         return pd.DataFrame()

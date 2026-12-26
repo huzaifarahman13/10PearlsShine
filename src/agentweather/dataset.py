@@ -29,6 +29,7 @@ WEATHER_TARGETS = [name for name in METRICS if name != "aqi_openweather_1_5"]
 class HourlyData:
     features: pd.DataFrame
     observed: pd.DataFrame
+    air_source: str | None = None
 
 
 def load_hourly(

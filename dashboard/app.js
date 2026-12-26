@@ -178,7 +178,7 @@ function update() {
   $("range").textContent =
     "↑ " + fmt(Math.max(...t)) + "°   ↓ " + fmt(Math.min(...t)) + "°  ·  24h";
   const sub = [
-    "OpenWeather 1–5",
+    d.air_source === "open_meteo_cams_estimate" ? "CAMS estimate · 1–5" : "OpenWeather 1–5",
     "24h high " + fmt(Math.max(...t)) + "°",
     val(3, v[3]) + " chance",
     "",

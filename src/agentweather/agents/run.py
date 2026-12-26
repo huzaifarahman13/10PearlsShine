@@ -69,7 +69,10 @@ def execute(store: HopsworksStore, settings: Settings, *, dry_run: bool, trainin
     # Preserve the original forecasts and let the ledger select the latest complete run.
     reissue = (require_current and previous and pd.Timestamp(previous["origin_utc"]) == origin
               and (not previous.get("forecast_start") or champion.version > previous["version"]
-                   or verify_editor))
+                   or verify_editor or (
+                       pd.Timestamp(previous["forecast_start"]) <= now
+                       and pd.Timestamp(previous["forecast_start"]) < window_start(origin, now)
+                   )))
     if previous and pd.Timestamp(previous["origin_utc"]) >= origin and not dry_run and not reissue:
         _summary(f"Already forecast through the latest input hour {origin}. No duplicate run.")
         _output(False)

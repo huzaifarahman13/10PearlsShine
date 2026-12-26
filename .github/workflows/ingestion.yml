@@ -47,7 +47,13 @@ jobs:
                       text = response.read(1000000).decode().strip()
                   data = json.loads(text.removeprefix("window.outlook=").removesuffix(";"))
                   hour = dt.datetime.now(dt.timezone.utc).replace(minute=0, second=0, microsecond=0)
-                  needed = not data.get("start") or dt.datetime.fromisoformat(data["origin"]) != hour - dt.timedelta(hours=1)
+                  needed = not (
+                      data.get("data_mode") == "production"
+                      and dt.datetime.fromisoformat(data["origin"]) == hour - dt.timedelta(hours=1)
+                      and dt.datetime.fromisoformat(data["start"]) > dt.datetime.now(dt.timezone.utc)
+                      and len(data["values"]) == 24 and all(len(row) == 8 for row in data["values"])
+                      and data.get("explanation") and len(data.get("agents", [])) == 4
+                  )
               except Exception:
                   print("::warning::Could not verify public freshness. Running ingestion.")
           print("Update needed", needed)
@@ -66,6 +72,9 @@ jobs:
     outputs:
       retrain: ${{ steps.agents.outputs.retrain }}
     env:
+      AGENTWEATHER_STORAGE: parquet
+      CITY_LAT: '33.72148'
+      CITY_LON: '73.04329'
       OPENBLAS_NUM_THREADS: '1'
       OMP_NUM_THREADS: '1'
     steps:
@@ -89,9 +98,9 @@ jobs:
           if missing:
               raise SystemExit("Missing GitHub Actions settings: " + ", ".join(missing))
           PY
-          agentweather-ingest hourly || {
+          python -m agentweather.ingestion.live || {
             sleep 20
-            agentweather-ingest hourly
+            python -m agentweather.ingestion.live
           }
       - name: Forecast, check hazards, report and monitor drift
         id: agents
@@ -148,7 +157,10 @@ jobs:
           esac
           SH
           chmod 700 "$GIT_ASKPASS"
-          python -m agentweather.dashboard --publish-only
+          python -m agentweather.dashboard --publish-only || {
+            sleep 10
+            python -m agentweather.dashboard --publish-only
+          }
       - name: Verify the published forecast without credentials
         if: steps.pages.outputs.enabled == 'true'
         run: python -m agentweather.dashboard --verify-public

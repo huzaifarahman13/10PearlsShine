@@ -94,7 +94,7 @@ def write_report(forecast: pd.DataFrame, alerts: list[dict], timezone: str) -> s
         f"with an hourly rain chance peaking at {local.rain_probability_pct.max():.0f}%. "
         f"Humidity ranges from {local.humidity_pct.min():.0f}% to {local.humidity_pct.max():.0f}%. "
         f"Winds could reach {wind.wind_speed_kmh:.0f} km/h from the {bearing}. "
-        f"Peak UV is {local.uv_index.max():.1f} and the OpenWeather air quality index "
+        f"Peak UV is {local.uv_index.max():.1f} and the air quality index "
         f"could reach {local.aqi_openweather_1_5.max():.1f} on its 1–5 scale. "
         "Experimental forecast. Check official local advisories."
     )

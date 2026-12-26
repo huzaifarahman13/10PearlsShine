@@ -175,7 +175,7 @@ def main() -> None:
         "training_end_utc": hours[split - 1].isoformat(),
         "validation_start_utc": hours[split].isoformat(),
         "validation_end_utc": hours[-1].isoformat(),
-        "feature_group_version": INGESTION_GROUP_VERSION,
+        "feature_group_version": getattr(store, "group_version", INGESTION_GROUP_VERSION),
         "train_origins": len(training_origins),
         "validation_origins": len(validation_origins),
         "forecast_only_origins": HORIZON,

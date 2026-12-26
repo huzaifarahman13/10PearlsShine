@@ -80,7 +80,12 @@ class HopsworksStore:
         except Exception:
             cert_dir.cleanup()
             raise
-        return cls(project=project, feature_store=feature_store, _cert_dir=cert_dir)
+        store = cls(project=project, feature_store=feature_store, _cert_dir=cert_dir)
+        import os
+        if os.getenv("AGENTWEATHER_STORAGE") == "parquet":
+            from agentweather.storage.parquet import ParquetStore
+            return ParquetStore(store)
+        return store
 
     def write_frame(
         self,

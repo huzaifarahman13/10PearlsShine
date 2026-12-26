@@ -47,3 +47,25 @@ jobs:
             exit 1
           fi
           gh workflow run hourly-backup.yml --repo "$GITHUB_REPOSITORY" --ref main
+      - name: Verify the previous request reached the public dashboard
+        env:
+          STARTED: ${{ needs.check.outputs.started }}
+        run: |
+          python3 - <<'PY'
+          import datetime as dt, json, os, time, urllib.request
+          deadline = int(os.environ["STARTED"]) // 3600 * 3600 - 3600
+          for attempt in range(3):
+              try:
+                  url = "https://huzaifarahman13.github.io/agentweather-islamabad/outlook.js"
+                  with urllib.request.urlopen(url + "?timer=" + str(time.time_ns()), timeout=10) as r:
+                      data = json.loads(r.read().decode().strip().removeprefix("window.outlook=").removesuffix(";"))
+                  if (data.get("data_mode") == "production" and len(data["values"]) == 24
+                          and dt.datetime.fromisoformat(data["origin"]).timestamp() >= deadline):
+                      print("Confirmed public origin", data["origin"])
+                      break
+              except (OSError, KeyError, ValueError):
+                  pass
+              time.sleep(5)
+          else:
+              raise SystemExit("Public forecast is behind the requested hour. Check ingestion logs.")
+          PY
