@@ -271,7 +271,7 @@ ${d.alerts.map((a) => `<div class="notice"><h3>${esc(a.title)}</h3><p>${esc(a.ad
     })
     .join(
       "",
-    )}<p class="note">192 values · ${d.alerts.length} alerts · ${d.agents.reduce((a, b) => a + b.llm_calls, 0)} LLM calls</p><p>Bulletin editor · ${esc(d.report.editor || "template")}. The weather desk refreshes the report daily and when a new alert appears.</p><a href="#monitor">Drift and failures ↗</a></section></div>`;
+    )}<p class="note">192 values · ${d.alerts.length} alerts · ${d.agents.reduce((a, b) => a + b.llm_calls, 0)} LLM calls</p><p>Bulletin editor · ${esc(d.report.editor || "template")}. Forecast figures refresh hourly. The desk reviews the order of facts daily and when alerts change.</p><a href="#monitor">Drift and failures ↗</a></section></div>`;
 }
 function insights() {
   let m = d.eda[metric],

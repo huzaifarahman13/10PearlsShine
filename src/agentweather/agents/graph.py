@@ -26,7 +26,14 @@ class State(TypedDict, total=False):
     drift: dict
 
 
-def _optional_writer(writer: Callable[[str], str], fallback: str, ledger: Ledger) -> str:
+def _arrange(text: str, order: list[str]) -> str:
+    if sorted(order) != list("12345"):
+        raise ValueError("Invalid editorial order")
+    sentences = text.split(". ")
+    return ". ".join([sentences[0], *(sentences[int(i)] for i in order), *sentences[6:]])
+
+
+def _optional_writer(writer: Callable[[str], str], fallback: str, ledger: Ledger) -> tuple[str, list[str]]:
     # Editorial ordering is constrained so an LLM cannot change facts or safety advice.
     sentences = fallback.split(". ")
     prompt = ("Edit this Islamabad weather bulletin for newsworthiness. Keep the lead and "
@@ -43,9 +50,7 @@ def _optional_writer(writer: Callable[[str], str], fallback: str, ledger: Ledger
             response = ""
             raise ValueError("Empty bulletin")
         order = response.strip().split()
-        if sorted(order) != list("12345"):
-            raise ValueError("Invalid editorial order")
-        edited = ". ".join([sentences[0], *(sentences[int(i)] for i in order), *sentences[6:]])
+        edited = _arrange(fallback, order)
     except Exception as exc:
         failure = type(exc).__name__
     record = {"agent": "weather_report", "prompt": prompt, "response": response,
@@ -55,8 +60,8 @@ def _optional_writer(writer: Callable[[str], str], fallback: str, ledger: Ledger
     ledger.log("llm_call", str(ledger.written), record)
     if failure:
         ledger.log("failure", f"writer_{ledger.written}", record)
-        return fallback
-    return edited
+        return fallback, []
+    return edited, order
 
 
 def build_graph(data: HourlyData, champion: Champion, history: pd.DataFrame, ledger: Ledger,
@@ -84,27 +89,30 @@ def build_graph(data: HourlyData, champion: Champion, history: pd.DataFrame, led
     def report_agent(state: State):
         day = targets[0].tz_convert(timezone).date().isoformat()
         prior = state["previous"].get("report", {})
-        # Reuse only while the prior bulletin still covers the current outlook
-        # and its listed hazards remain active. Refresh after a long interruption.
+        # The editorial order can carry over. Every changed forecast needs fresh facts.
         previous_origin = pd.Timestamp(prior["origin_utc"]) if prior else None
         same_alerts = set(state["previous"].get("active_alerts", [])) == {
             alert["code"] for alert in state["alerts"]
         }
-        if (prior.get("local_day") == day and same_alerts and prior.get("start")
-                and state["previous"].get("version", champion.version) == champion.version
-                and (writer is None or prior.get("editor") == "Groq")
-                and origin - previous_origin < pd.Timedelta(hours=12)):
-            return {"report": prior}
+        reuse = (prior.get("local_day") == day and same_alerts
+                 and state["previous"].get("version", champion.version) == champion.version
+                 and origin - previous_origin < pd.Timedelta(hours=12))
         text = write_report(state["forecast"], state["alerts"], timezone)
-        if writer is not None:
-            text = _optional_writer(writer, text, ledger)
+        order = prior.get("order", []) if reuse else []
+        if order and sorted(order) == list("12345"):
+            text = _arrange(text, order)
+        elif writer is not None:
+            text, order = _optional_writer(writer, text, ledger)
+        else:
+            order = []
+        if reuse and previous_origin == origin and text == prior.get("text") and prior.get("order") == order:
+            return {"report": prior}
         reason = ("new_alert" if state["new_alerts"] else
                   "daily" if prior.get("local_day") != day else
                   "cleared_alert" if not same_alerts else "refresh")
         report = {"local_day": day, "origin_utc": origin.isoformat(), "text": text,
                   "start": targets[0].isoformat(),
-                  "editor": "Groq" if writer and not any(row["kind"] == "failure" for row in ledger.rows)
-                  else "template", "reason": reason}
+                  "editor": "Groq" if order else "template", "order": order, "reason": reason}
         ledger.log("report", "bulletin", report)
         return {"report": report}
 

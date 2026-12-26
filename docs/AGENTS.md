@@ -50,7 +50,7 @@ These experimental thresholds support the Islamabad forecast. They do not repres
 
 ## 3. Weather report
 
-The node publishes a single Islamabad bulletin on the first run of a local day and when a new rule becomes active. It also refreshes when a rule clears or a bulletin reaches 12 hours of age. Otherwise it reuses the dated text. Each state records the previous origin for replay checks. The report includes the alert titles, temperature range, precipitation total, peak rain probability, humidity range, peak UV, strongest wind with direction and peak AQI. The forecasts and current alerts still refresh hourly.
+The node rebuilds the bulletin from each new forecast. It can reuse the order of the five verified sentences between calls to Groq. A new local day, changed hazards, a different model version or a gap of at least 12 hours triggers another editorial review. Each state records the previous origin for replay checks. The report includes the alert titles, temperature range, precipitation total, peak rain probability, humidity range, peak UV, strongest wind with direction and peak AQI. The forecasts and current alerts still refresh hourly.
 
 The template always supplies verified facts, fixed alert language and the disclaimer. With the optional Actions secret GROQ_API_KEY, the Groq chat API orders five factual sentences by relevance to active hazards. The wrapper accepts only a permutation of the five indices. It logs prompt, reply, latency, status and error type privately in Hopsworks. An invalid reply, timeout or API error adds a failure record and uses the original bulletin. Without the key, the template runs directly. Local dry runs never contact Groq.
 

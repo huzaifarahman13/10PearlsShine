@@ -62,6 +62,18 @@ class AgentTests(TestCase):
         self.assertLess(report["text"].index("Peak UV"), report["text"].index("Temperatures"))
         self.assertIn("Check official local advisories", report["text"])
 
+    def test_same_alerts_reuse_order_but_refresh_forecast_facts(self):
+        self.run_agents(writer=lambda _: "5 4 3 2 1")
+        previous = previous_state(pd.DataFrame(self.ledger.rows))
+        self.values[:, 3] = 88
+        self.ledger = Ledger(self.origin, 2, "test")
+        report = self.run_agents(previous, writer=lambda _: self.fail("Unnecessary call"))["report"]
+        self.assertIn("peaking at 88%", report["text"])
+        self.assertNotIn("peaking at 90%", report["text"])
+        self.assertLess(report["text"].index("Peak UV"), report["text"].index("Temperatures"))
+        self.assertFalse(any(row["kind"] == "llm_call" for row in self.ledger.rows))
+        self.assertTrue(any(row["kind"] == "report" for row in self.ledger.rows))
+
     def test_untrusted_editor_output_is_logged_and_discarded(self):
         report = self.run_agents(writer=lambda _: "invented temperature")["report"]
         self.assertNotIn("invented", report["text"])
