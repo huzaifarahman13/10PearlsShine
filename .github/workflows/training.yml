@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   train:
-    if: github.event_name == 'workflow_dispatch' || vars.AGENTWEATHER_TRAINING_ENABLED == 'true'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.AGENTWEATHER_TRAINING_ENABLED == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     concurrency:
@@ -44,16 +44,20 @@ jobs:
           HOPSWORKS_PROJECT_NAME: ${{ vars.HOPSWORKS_PROJECT_NAME }}
           HOPSWORKS_HOST: ${{ vars.HOPSWORKS_HOST }}
         run: |
-          python -m agentweather.ingestion.live --training || {
+          timeout 3m python -m agentweather.ingestion.live --training || {
             sleep 20
-            python -m agentweather.ingestion.live --training
+            timeout 3m python -m agentweather.ingestion.live --training
           }
       - name: Compare trained models to the current champion
         env:
           HOPSWORKS_API_KEY: ${{ secrets.HOPSWORKS_API_KEY }}
           HOPSWORKS_PROJECT_NAME: ${{ vars.HOPSWORKS_PROJECT_NAME }}
           HOPSWORKS_HOST: ${{ vars.HOPSWORKS_HOST }}
-        run: agentweather-train --rolling --register
+        run: |
+          timeout 6m agentweather-train --rolling --register || {
+            sleep 20
+            timeout 6m agentweather-train --rolling --register
+          }
       - name: Summarize validation and promotion
         run: |
           python - <<'PY' >> "$GITHUB_STEP_SUMMARY"

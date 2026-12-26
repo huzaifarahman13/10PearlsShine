@@ -396,3 +396,41 @@ window.onresize = () => {
   if (page === "forecast") chart();
 };
 start();
+
+// A Pages tab may stay open across many updates. Preserve the selected view,
+// audience and metric. Ignore old CDN responses and incomplete deployments.
+let checking = false;
+async function checkForUpdate() {
+  if (checking || document.hidden || demo || providerPreview || location.protocol === "file:") return;
+  checking = true;
+  try {
+    const response = await fetch("outlook.js?t=" + Date.now(), { cache: "no-store", signal: AbortSignal.timeout(12000) });
+    if (!response.ok) return;
+    const raw = (await response.text()).trim();
+    if (!raw.startsWith("window.outlook=")) return;
+    const next = JSON.parse(raw.slice("window.outlook=".length).replace(/;$/, ""));
+    const first = Date.parse(next.start);
+    if (next.data_mode !== "production" || !(next.published > d.published) ||
+        !(Date.parse(next.origin) >= Date.parse(d.origin)) || !Number.isFinite(first) ||
+        Object.keys(next.fields).join() !== fields.join() ||
+        next.values.length !== 24 || !next.values.every(row =>
+          row.length === fields.length && row.every(Number.isFinite)) ||
+        !next.report?.text || next.agents.length !== 4 || !next.explanation?.parts) return;
+    Object.assign(d, next);
+    times.forEach((_, i) => { times[i] = first + i * 3600000; });
+    hour = Math.max(0, times.findIndex(t => t + 3600000 > Date.now()));
+    render();
+    if ($("type")) {
+      $("type").onchange = checks;
+      checks();
+    }
+  } catch {
+    // Keep the last verified snapshot with its actual age during a network outage.
+  } finally {
+    checking = false;
+  }
+}
+if (location.protocol === "https:") {
+  window.setInterval(checkForUpdate, 120000);
+  document.addEventListener("visibilitychange", checkForUpdate);
+}

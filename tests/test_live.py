@@ -12,6 +12,7 @@ from agentweather.sources.open_meteo import AIR_BANDS, air_estimates
 from agentweather.storage.parquet import ParquetStore
 
 
+@patch("builtins.print", new=lambda *args, **kwargs: None)
 class LiveTests(TestCase):
     def setUp(self):
         self.grid = pd.date_range("2026-12-22", periods=24, freq="h", tz="UTC")

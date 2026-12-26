@@ -26,11 +26,18 @@ function open(now, mode, legacy = false) {
   class Clock extends Date {
     static now() { return now; }
   }
-  runInNewContext(app, {
+  let incoming;
+  const update = runInNewContext(app + "\ncheckForUpdate", {
+    AbortSignal,
+    fetch: async () => ({ok: true, text: async () => "window.outlook=" + JSON.stringify(incoming) + ";"}),
     window, location, Date: Clock,
     document: { getElementById: (name) => elements[name], querySelector: () => ({}) },
   });
   return {
+    update: async (changes) => {
+      incoming = {...window.outlook, ...changes};
+      await update();
+    },
     status: () => elements.status.innerHTML,
     activity: () => {
       location.hash = "#activity";
@@ -67,4 +74,20 @@ test("a legacy snapshot retains explicit expiration and validity times", () => {
   const view = open(start + 25 * hour, undefined, true);
   assert.match(view.status(), /Archived forecast.*forecast hours elapsed/);
   assert.match(view.status(), /Valid/);
+});
+
+test("an open tab accepts a newer complete snapshot and ignores older or partial data", async () => {
+  const view = open(start - 1, "production");
+  const before = view.status();
+  const fresh = {
+    version: 19, origin: new Date(start - hour).toISOString(),
+    published: start + 100, start: new Date(start + hour).toISOString(),
+    agents: [{}, {}, {}, {}], report: { text: "Briefing" }, explanation: {parts: []},
+  };
+  await view.update({ ...fresh, values: [] });
+  assert.equal(view.status(), before);
+  await view.update(fresh);
+  assert.match(view.status(), /v19/);
+  await view.update({ ...fresh, published: start, version: 11 });
+  assert.match(view.status(), /v19/);
 });

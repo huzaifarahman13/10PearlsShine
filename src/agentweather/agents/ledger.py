@@ -1,4 +1,4 @@
-"""Store forecasts, operational logs and the next run's state in one Hudi commit."""
+"""Store forecasts, operational logs and the next run's state in one Hopsworks write."""
 from __future__ import annotations
 
 import json
