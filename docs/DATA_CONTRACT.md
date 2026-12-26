@@ -38,9 +38,11 @@ The feature pipeline carries temperature, humidity, UV, and wind speed forward f
 
 ## Storage
 
-The active ingestion groups use version 2. Version 1 remains as a copy of the original historical load. Version 2 orders corrections to the same key by the integer ingested_at_ms field. This avoids the Hudi update error when comparing timestamp types.
+The active ingestion groups use version 3, backed by private Parquet files in Hopsworks. The original Hudi groups remain available. The v2 and v3 schemas have the same model inputs.
+
+OpenWeather supplies the 1-5 air quality scale. When its history endpoint times out or omits hours, the pipeline uses [CAMS estimates](https://open-meteo.com/en/docs/air-quality-api) for PM2.5, PM10, NO2, SO2, ozone and CO. It computes the highest pollutant band using the [published thresholds](https://openweathermap.org/api/air-pollution). This approximation is labeled `open_meteo_cams_estimate`. The pipeline keeps missing NO and ammonia as nulls. Previous fallbacks retain their provenance and can be used as estimated targets. They are not station measurements.
 
 - agentweather_weather_raw and agentweather_air_raw store the provider values before imputation, keyed by location, UTC hour, and source. Each record includes the original reported timestamp and fetch time.
-- agentweather_hourly stores the aligned feature rows, keyed by location and UTC hour. Repeating a batch upserts the same keys. Hourly ingestion repairs missing rows across the last 96 completed UTC hours and uses the earlier 26 hours for feature context. Historical ingestion uses the same transformations.
-- agentweather_forecast_ledger version 1 stores predictions and graph decisions as separate record types. The field origin_utc is the last completed feature hour. The target_utc field equals origin_utc plus horizon hours, and written_at_ms records actual publication time. See the [ledger schema and monitoring guide](AGENTS.md).
+- agentweather_hourly stores the aligned feature rows, keyed by location and UTC hour. Repeating a batch upserts the same keys. Hourly ingestion repairs missing rows across the last 120 completed UTC hours and uses the earlier 26 hours for feature context. Historical ingestion uses the same transformations.
+- agentweather_forecast_ledger version 2 stores predictions and graph decisions as separate record types. The field origin_utc is the last completed feature hour. The target_utc field equals origin_utc plus horizon hours, and written_at_ms records the graph run time before Pages deployment. See the [ledger schema and monitoring guide](AGENTS.md).
 - Provider forecasts for future hours are excluded from the ingestion groups. Open-Meteo recent and archived values are model estimates, which the report should distinguish from station observations.

@@ -1,6 +1,6 @@
 # Forecast training and validation
 
-The pilot reads the version 2 Hopsworks feature groups. The weather and air quality raw groups supply the targets. The aligned hourly group supplies the features. Target values retain gaps even when the corresponding input features have been filled.
+The original pilot used v2 Hudi groups. Production uses the same schema in v3 Hopsworks external groups. The weather and air quality raw groups supply the targets. The aligned hourly group supplies the features. Target values retain gaps even when the corresponding input features have been filled.
 
 ## Models
 

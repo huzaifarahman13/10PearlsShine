@@ -2,7 +2,13 @@
 
 [Model scores](scores_by_metric.csv) · [Dataset window](summary.json) · [Full report](../PROJECT_REPORT.md) · [Automated tests](https://github.com/huzaifarahman13/10PearlsShine/actions/workflows/checks.yml)
 
-## Rolling validation
+## Production validation on 26 December 2026
+
+The [training run](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/51950336567) promoted SARIMAX v13 with a mean RMSE ratio of 0.849 against 0.853 for v12, 1.000 for persistence, 1.121 for LSTM and 1.170 for Ridge. The holdout included 46 hours of CAMS pollutant estimates. Air-quality recall was 97.3% with 33 false alarms. Rain amount and rain probability both had negative R².
+
+[All eight fields](v13_validation.csv) · [Hazard outcomes](v13_alerts.csv) · [Future-only replay](v13_issuance.csv)
+
+## Earlier rolling validation
 
 The 28-day window ended on 17 December 2026 at 19:00 UTC. The first 21 days supplied 457 training origins. The following week supplied 145 rolling validation origins. The last 24 incomplete origins were reserved for forecasting.
 

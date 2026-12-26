@@ -10,7 +10,7 @@ A 24-hour weather and air-quality forecast for Islamabad. The system collects da
 
 Run `python -m agentweather.demo` after installing the dependencies below. The demo uses labeled synthetic inputs and runs the same feature transformations, three model families, four LangGraph agents and dashboard exporter. Open `reports/generated/demo/index.html` and inspect the accompanying scores and forecast ledger. It requires no credentials.
 
-The public site labels an elapsed snapshot as archived. See the [operations guide](docs/INGESTION_RUNBOOK.md#troubleshooting) for restoring hosted writes.
+The site checks for updates every two minutes while open. An elapsed forecast is labeled as archived. See the [operations guide](docs/INGESTION_RUNBOOK.md#troubleshooting) for restoring hosted writes.
 
 ## Dashboard
 
@@ -23,7 +23,7 @@ The public site labels an elapsed snapshot as archived. See the [operations guid
 
 ## How it works
 
-1. **Collect and align.** [Python adapters](src/agentweather/sources) fetch Open-Meteo weather and OpenWeather pollution data. The [feature pipeline](src/agentweather/ingestion) aligns UTC timestamps, flags short gaps and computes rolling features. Hopsworks stores raw and derived records.
+1. **Collect and align.** [Python adapters](src/agentweather/sources) fetch Open-Meteo weather and OpenWeather pollution data. The [feature pipeline](src/agentweather/ingestion) aligns UTC timestamps, flags short gaps and computes rolling features. Hopsworks stores raw and derived records in private Parquet feature groups. CAMS pollutant estimates cover unavailable OpenWeather hours.
 2. **Train and select.** [Training](src/agentweather/modeling) compares SARIMAX, Ridge and a PyTorch LSTM with yesterday’s readings on the same later week. A candidate must beat both the baseline and the current model to enter production.
 3. **Forecast and review.** [Four LangGraph agents](src/agentweather/agents) forecast 24 hours, screen hazards, write a bulletin and check drift. The ledger preserves decisions across runs. Groq can order verified bulletin facts. A template covers failed or unavailable calls.
 4. **Publish.** The [exporter](src/agentweather/dashboard.py) checks that explanations reproduce the forecasts and sends public summaries to the [Pages repository](https://github.com/huzaifarahman13/agentweather-islamabad). GitHub Actions verifies the published snapshot anonymously.
@@ -31,7 +31,9 @@ The public site labels an elapsed snapshot as archived. See the [operations guid
 [Architecture](docs/ARCHITECTURE.md) · [Data contract](docs/DATA_CONTRACT.md) · [Agent rules](docs/AGENTS.md) · [Operations](docs/INGESTION_RUNBOOK.md)
 
 <details>
-<summary><strong>Explore the registered model and its limitations</strong></summary>
+<summary><strong>Explore model performance and limitations</strong></summary>
+
+On the week ending 26 December 2026, SARIMAX v13 improved average relative RMSE to **0.849** against 0.853 for v12 and 1.000 for persistence. Temperature MAE was 0.87 °C. Rainfall remains a weakness. [Read the production results and source changes](reports/evaluation/README.md).
 
 On the validation week ending 17 December 2026 at 17:00 UTC, SARIMAX v10 scored **0.617** on mean relative RMSE against **1.000** for persistence. Lower is better. This development window included few rainy hours. Rainfall amount had an R² of 0.005. Air quality uses OpenWeather’s 1–5 scale. Alerts are experimental.
 
@@ -58,7 +60,7 @@ On macOS or Linux, create the environment with `python3.12 -m venv .venv` and us
 <details>
 <summary><strong>Run ingestion, validation and a local dashboard</strong></summary>
 
-Copy [.env.example](.env.example) to `.env` and supply the OpenWeather and Hopsworks settings. The following commands read live providers and an existing populated project with a registered champion. Training writes to the local generated folder.
+Copy [.env.example](.env.example) to `.env` and supply the OpenWeather and Hopsworks settings. For the migrated production project, set `AGENTWEATHER_STORAGE=parquet`. The following commands read live providers and an existing populated project with a registered champion. Training writes to the local generated folder.
 
 ```powershell
 .\.venv\Scripts\agentweather-ingest.exe --dry-run hourly

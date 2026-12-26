@@ -6,6 +6,7 @@ AgentWeather stores hourly observations in UTC and displays forecasts in Pakista
 flowchart TD
     Weather[Open-Meteo weather] --> Features[Hourly feature pipeline]
     Air[OpenWeather pollution] --> Features
+    Backup[CAMS pollutant estimates] -->|Missing air hours| Features
     Features --> Store[(Hopsworks Feature Store)]
     Store --> Training[Daily model comparison]
     Training -->|Improvement| Registry[Model Registry]

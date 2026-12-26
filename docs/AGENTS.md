@@ -64,7 +64,7 @@ The template always supplies verified facts, fixed alert language and the discla
 
 ## Forecast Ledger
 
-Hopsworks feature group `agentweather_forecast_ledger` version 1 holds all record types. The key combines location and an event ID built from origin, model version, record kind and event detail. The UTC origin is the event time. Integer `written_at_ms` orders updates. The runner reads the last five days for operational context. Older records stay in the store.
+Hopsworks feature group `agentweather_forecast_ledger` version 2 holds all record types. The key combines location and an event ID built from origin, model version, record kind and event detail. The UTC origin is the event time. Integer `written_at_ms` orders updates. The runner reads the last five days for operational context. Older records stay in the store.
 
 | kind | Meaning |
 | --- | --- |

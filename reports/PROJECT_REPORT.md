@@ -142,7 +142,7 @@ The GitHub Pages site is available without signing in. The **Forecast** view sho
 
 | Operational issue | Response |
 | --- | --- |
-| Long air-pollution history requests failed. | Query the provider in seven-day batches and preserve actual gaps. |
+| Long air-pollution history requests failed. | Use short requests and recover missing pollutant hours as detailed in section 7. |
 | Hudi timestamp comparisons broke repeated writes. | Order upserts using numeric ingestion milliseconds and retain the source timestamps. |
 | Daily training encountered stale features. | Refresh recent completed hours before training. Scheduled training passed after the fix. |
 | Candidate comparisons shifted as the window rolled. | Score the incumbent and new candidates on the same validation window. |
@@ -158,3 +158,25 @@ The [GitHub backup timer](https://github.com/huzaifarahman13/10PearlsShine/actio
 The release passed 30 automated tests, including the once-per-hour check for manual editor verification. Anonymous Chrome sessions at 390 and 1,366 pixels verified all four dashboard views, the forecast controls, eight live error rows and deployed validation results. The 23:22 PKT ledger issue on 17 December showed 192 values with matching explanations starting at midnight, 18 December.
 
 [Runbook](../docs/INGESTION_RUNBOOK.md) · [Hourly workflow](https://github.com/huzaifarahman13/10PearlsShine/actions/workflows/ingestion.yml) · [Daily and drift training](https://github.com/huzaifarahman13/10PearlsShine/actions/workflows/training.yml)
+
+## 7. Production recovery and model update · 26 December 2026
+
+The public site stopped advancing on 22 December. The backup timer continued dispatching runs while Hopsworks rejected Spark jobs with a frozen quota. OpenWeather history requests then timed out on part of the backlog. A successful timer dispatch alone did not establish freshness.
+
+The recovery copied the original tables into Hopsworks external feature groups. The hourly workflow now writes private Parquet files through HopsFS and verifies a staged copy before switching versions. The original Hudi tables are preserved. The backup checks the age of the public response after its wait. Open dashboard tabs check for new data every two minutes.
+
+### Input recovery
+
+The repair restored 106 missing hours. OpenWeather supplied 60 air hours. For 46 missing hours the pipeline used [CAMS via Open-Meteo](https://open-meteo.com/en/docs/air-quality-api) and took the highest of six [OpenWeather pollutant bands](https://openweathermap.org/api/air-pollution). A fresh read confirmed 672 unique hours with all eight outputs populated. The validation set includes modeled estimates. Air-quality scores reflect a mixture of sources.
+
+### Release evidence
+
+The first recovery run issued 192 distinct future values. Its four agent decisions, two alerts, successful 350 ms Groq call and rain-probability drift event were present in the ledger. A drift score of 0.423 exceeded 0.400 and requested training. The storage credential could not delete an existing backup. Unique archive names resolved that failure without broader permissions. The [daily workflow](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/51950336567) was then run manually and [publication of v13](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/51950752947) passed anonymous verification.
+
+### Model and hazard performance
+
+On the week ending 26 December at 11:00 UTC, v13 SARIMAX scored **0.849** on mean relative RMSE. The incumbent scored 0.853, persistence 1.000, LSTM 1.121 and Ridge 1.170. Temperature MAE was 0.87 °C. Rainfall amount and probability had R² of -0.022 and -0.010 respectively. The overall improvement does not establish reliable rainfall prediction.
+
+Across 145 distinct +24-hour targets, air-quality alerts had 107 hits, 3 misses and 33 false alarms. UV alerts had 9 hits, 1 miss and 3 false alarms. No positive heat, cold, hazardous rain, humidity or wind cases occurred. The separate replay evaluated 144 overlapping 24-hour windows with the usual publication delay.
+
+[Field validation](evaluation/v13_validation.csv) · [Alert replay](evaluation/v13_alerts.csv) · [Future-hour replay](evaluation/v13_issuance.csv)
