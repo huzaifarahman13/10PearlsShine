@@ -56,6 +56,22 @@ class LiveTests(TestCase):
             self.assertEqual(store.read_frame(name="test").id.tolist(), [1])
             api.copy.assert_called_once_with("dataset/test.previous", "dataset/test")
 
+    def test_second_write_preserves_prior_generations_without_delete_scope(self):
+        store = ParquetStore(MagicMock())
+        store.paths["test"] = "dataset/test"
+        store.cache["test"] = pd.DataFrame({"id": [1]})
+        api = store.api
+        def download(*args):
+            return api.upload.call_args.args[0]
+        api.download.side_effect = download
+        api.exists.return_value = True
+        store.write_frame(pd.DataFrame({"id": [2]}), name="test", primary_key=["id"])
+        self.assertEqual(store.read_frame(name="test").id.tolist(), [1, 2])
+        self.assertEqual(api.move.call_count, 3)
+        self.assertTrue(api.move.call_args_list[0].args[1].endswith(".archive"))
+        self.assertFalse(any(call.kwargs.get("overwrite") for call in api.method_calls))
+        api.remove.assert_not_called()
+
     def test_corrupt_staging_does_not_replace_current_file(self):
         store = ParquetStore(MagicMock())
         store.paths["test"] = "dataset/test"

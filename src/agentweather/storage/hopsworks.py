@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import os
+
+from agentweather.storage.parquet import ParquetStore
 from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 from typing import Any
@@ -52,7 +55,7 @@ class HopsworksStore:
     _cert_dir: TemporaryDirectory[str] = field(repr=False)
 
     @classmethod
-    def connect(cls, settings: Settings) -> "HopsworksStore":
+    def connect(cls, settings: Settings) -> "HopsworksStore | ParquetStore":
         if not settings.hopsworks_api_key or not settings.hopsworks_project_name:
             raise FeatureStoreConfigurationError(
                 "Set HOPSWORKS_API_KEY and HOPSWORKS_PROJECT_NAME in .env."
@@ -81,9 +84,7 @@ class HopsworksStore:
             cert_dir.cleanup()
             raise
         store = cls(project=project, feature_store=feature_store, _cert_dir=cert_dir)
-        import os
         if os.getenv("AGENTWEATHER_STORAGE") == "parquet":
-            from agentweather.storage.parquet import ParquetStore
             return ParquetStore(store)
         return store
 

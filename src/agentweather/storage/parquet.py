@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from uuid import uuid4
 
 import pandas as pd
 
@@ -58,16 +59,21 @@ class ParquetStore:
         # The Actions store concurrency group serializes writers. Stage and
         # read back the upload before retiring the prior committed generation.
         with TemporaryDirectory() as folder:
-            staged = Path(folder) / (name + ".next")
+            run_id = uuid4().hex
+            staged = Path(folder) / f"{name}.{run_id}.next"
             rows.to_parquet(staged, compression="zstd", index=False,
                             coerce_timestamps="us", allow_truncated_timestamps=True)
             parent = path.rsplit("/", 1)[0]
             remote = parent + "/" + staged.name
-            self.api.upload(str(staged), parent, overwrite=True)
+            self.api.upload(str(staged), parent)
             check = self.api.download(remote, str(Path(folder) / "check.parquet"))
             if Path(check).read_bytes() != staged.read_bytes():
                 raise IOError(f"Incomplete upload of {name}.")
-            self.api.move(path, path + ".previous", overwrite=True)
+            previous = path + ".previous"
+            if self.api.exists(previous):
+                # The CI credential needs no permission to delete project files.
+                self.api.move(previous, f"{path}.{run_id}.archive")
+            self.api.move(path, previous)
             self.api.move(remote, path)
             self.cache[name] = pd.read_parquet(check)
         print(f"Hopsworks verified {name} ({len(rows)} rows).", flush=True)

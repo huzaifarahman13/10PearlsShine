@@ -317,6 +317,10 @@ def main() -> None:
         for start, end in windows:
             if not args.dry_run and store is None:
                 store = HopsworksStore.connect(settings)
+                if os.getenv("AGENTWEATHER_STORAGE") == "parquet" and args.command == "hourly":
+                    from agentweather.ingestion.live import refresh
+                    refresh(store, settings)
+                    return
             historical = args.command == "backfill"
             batch = collect(settings, location, start, end, historical=historical,
                             store=None if historical else store)

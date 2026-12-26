@@ -74,8 +74,9 @@ def refresh(store, settings, *, days=5):
     weather = saved("weather_raw").dropna(subset=["temperature_c"])
     air = saved("air_raw").dropna(subset=["aqi_openweather_1_5"])
     features = saved("hourly")
-    if all(grid[-1] in set(frame.timestamp) for frame in (weather, air, features)) and days == 5:
-        print("Latest completed hour already stored.", flush=True)
+    needed = grid[LOOKBACK_HOURS:]
+    if all(needed.difference(frame.timestamp).empty for frame in (weather, air, features)):
+        print(f"All {len(needed)} completed hours already stored.", flush=True)
     else:
         weather_rows = []
         if len(weather) < len(grid):
