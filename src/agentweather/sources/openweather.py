@@ -88,4 +88,6 @@ def _fetch(
         "appid": api_key,
     }
     params.update(extra or {})
+    if url == f"{BASE_URL}/history":
+        return get_json(url, params, timeout_seconds=9, attempts=2)
     return get_json(url, params)

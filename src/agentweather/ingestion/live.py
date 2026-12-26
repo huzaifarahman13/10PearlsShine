@@ -6,48 +6,15 @@ import os
 import pandas as pd
 
 from agentweather.ingestion.pipeline import (
-    AIR_FIELDS, WEATHER_FIELDS, HOUR, LOOKBACK_HOURS, Location, _source_frame, build_batch,
+    AIR_FIELDS, WEATHER_FIELDS, HOUR, LOOKBACK_HOURS, Location, _air, _source_frame, build_batch,
 )
-from agentweather.sources import open_meteo, openweather
-from agentweather.sources.http import ProviderError, get_json
+from agentweather.sources import open_meteo
+from agentweather.sources.http import ProviderError
 
 
 def _latest(rows, grid):
     rows = rows.loc[rows.timestamp.isin(grid)].sort_values("ingested_at_ms")
     return rows.drop_duplicates("timestamp", keep="last").sort_values("timestamp")
-
-
-def _air(location, key, missing):
-    # Work from newest to oldest. A timeout on yesterday must not stall today.
-    readings = {}
-    pending = missing
-    while len(pending):
-        last = pending[-1]
-        first = last
-        while first - HOUR in pending and last - first < 11 * HOUR:
-            first -= HOUR
-        try:
-            payload = get_json(openweather.BASE_URL + "/history", {
-                "lat": location.latitude, "lon": location.longitude, "appid": key,
-                "start": int(first.timestamp()), "end": int((last + HOUR).timestamp()) - 1,
-            }, timeout_seconds=9, attempts=2)
-            for row in openweather.hourly_records(payload, location_id=location.id):
-                hour = pd.Timestamp(row["timestamp"])
-                if first <= hour <= last and row["aqi_openweather_1_5"] in range(1, 6):
-                    readings[hour] = row
-        except ProviderError as exc:
-            print(f"::warning::OpenWeather {first} to {last} unavailable ({exc}).")
-            break
-        pending = pending[pending < first]
-    remaining = missing.difference(list(readings))
-    if len(remaining):
-        try:
-            backup = open_meteo.air_estimates(location, remaining)
-            readings.update(backup)
-            print(f"::warning::Using {len(backup)} CAMS pollutant estimates on the 1-5 scale.")
-        except ProviderError as exc:
-            print(f"::warning::CAMS unavailable ({exc}). Retaining gaps in history.")
-    return list(readings.values())
 
 
 def _merge(saved, records, fields, grid, provider):

@@ -5,8 +5,7 @@ from unittest.mock import patch, MagicMock
 
 import pandas as pd
 
-from agentweather.ingestion.live import _air
-from agentweather.ingestion.pipeline import Location
+from agentweather.ingestion.pipeline import Location, _air, _collect_air
 from agentweather.sources.http import ProviderError
 from agentweather.sources.open_meteo import AIR_BANDS, air_estimates
 from agentweather.storage.parquet import ParquetStore
@@ -29,7 +28,7 @@ class LiveTests(TestCase):
         self.assertTrue(all(r["source"] == "open_meteo_cams_estimate" for r in rows.values()))
 
     @patch("agentweather.ingestion.live.open_meteo.air_estimates")
-    @patch("agentweather.ingestion.live.get_json")
+    @patch("agentweather.sources.openweather.get_json")
     def test_older_timeout_does_not_discard_current_air(self, get, backup):
         get.side_effect = [{"list": [{"dt": int(h.timestamp()), "main": {"aqi": 3}}
                                      for h in self.grid[12:]]}, ProviderError("timeout")]
@@ -40,9 +39,22 @@ class LiveTests(TestCase):
         self.assertTrue(backup.call_args.args[1].equals(self.grid[:12]))
 
     def test_complete_cache_needs_no_calls(self):
-        with patch("agentweather.ingestion.live.get_json") as get:
+        with patch("agentweather.sources.openweather.get_json") as get:
             self.assertEqual(_air(self.city, "test", self.grid[:0]), [])
             get.assert_not_called()
+
+    @patch("agentweather.sources.open_meteo.air_estimates")
+    @patch("agentweather.sources.openweather.get_json")
+    def test_dry_run_and_backfill_use_the_same_bounded_fallback(self, get, backup):
+        get.side_effect = ProviderError("timeout")
+        backup.return_value = {h: {"timestamp": h, "source": "open_meteo_cams_estimate"}
+                               for h in self.grid}
+        rows = _collect_air(MagicMock(openweather_api_key="test"), self.city,
+                            self.grid[0], self.grid[-1] + pd.Timedelta(hours=1), None)
+        self.assertEqual(get.call_args.kwargs, {"attempts": 2, "timeout_seconds": 9})
+        self.assertEqual(len(rows), 24)
+        self.assertTrue(backup.call_args.args[1].equals(self.grid))
+        self.assertEqual([r["timestamp"] for r in rows], list(self.grid))
 
     def test_restore_interrupted_move(self):
         with TemporaryDirectory() as folder:

@@ -28,7 +28,7 @@ AIR_FIELDS = (
 LOOKBACK_HOURS = 26
 LIVE_WRITE_HOURS = 96
 BACKFILL_CHUNK_DAYS = 28
-AIR_REQUEST_HOURS = 24
+AIR_REQUEST_HOURS = 12
 HOUR = pd.Timedelta(hours=1)
 
 
@@ -209,6 +209,39 @@ def build_batch(settings, location, weather, air, start, end):
     return Batch(*(_window(frame, start, end) for frame in (weather, air, features)))
 
 
+def _air(location: Location, key: str, missing: pd.DatetimeIndex) -> list[dict]:
+    # Work from newest to oldest. A timeout on yesterday must not stall today.
+    readings = {}
+    pending = missing
+    while len(pending):
+        last = pending[-1]
+        first = last
+        while first - HOUR in pending and last - first < (AIR_REQUEST_HOURS - 1) * HOUR:
+            first -= HOUR
+        try:
+            payload = openweather.fetch_history(
+                location.latitude, location.longitude, key, first.to_pydatetime(),
+                (last + HOUR - pd.Timedelta(seconds=1)).to_pydatetime(),
+            )
+            for row in openweather.hourly_records(payload, location_id=location.id):
+                hour = pd.Timestamp(row["timestamp"])
+                if first <= hour <= last and row["aqi_openweather_1_5"] in range(1, 6):
+                    readings[hour] = row
+        except ProviderError as exc:
+            print(f"::warning::OpenWeather {first} to {last} unavailable ({exc}).")
+            break
+        pending = pending[pending < first]
+    remaining = missing.difference(list(readings))
+    if len(remaining):
+        try:
+            backup = open_meteo.air_estimates(location, remaining)
+            readings.update(backup)
+            print(f"::warning::Using {len(backup)} CAMS pollutant estimates on the 1-5 scale.")
+        except ProviderError as exc:
+            print(f"::warning::CAMS unavailable ({exc}). Retaining gaps in history.")
+    return list(readings.values())
+
+
 def _collect_air(
     settings: Settings, location: Location, start: pd.Timestamp, end: pd.Timestamp,
     store: HopsworksStore | None,
@@ -235,25 +268,8 @@ def _collect_air(
 
     requested = pd.date_range(start, end, freq="h", inclusive="left")
     missing = requested.difference(saved_hours)
-    cursor = 0
-    received: list[dict] = []
-    while cursor < len(missing):
-        first = missing[cursor]
-        stop = cursor + 1
-        while (stop < len(missing) and stop - cursor < AIR_REQUEST_HOURS
-               and missing[stop] - missing[stop-1] == HOUR):
-            stop += 1
-        last = missing[stop-1]
-        payload = openweather.fetch_history(
-            location.latitude, location.longitude, settings.openweather_api_key,
-            first.to_pydatetime(), (last + HOUR - pd.Timedelta(seconds=1)).to_pydatetime(),
-        )
-        for reading in openweather.hourly_records(payload, location_id=location.id):
-            hour = pd.Timestamp(reading["timestamp"]).floor("h")
-            if first <= hour <= last:
-                received.append(reading)
-        cursor = stop
-    print(f"OpenWeather history: {len(cached)} stored, {len(received)} fetched "
+    received = _air(location, settings.openweather_api_key, missing)
+    print(f"Air history: {len(cached)} stored, {len(received)} fetched "
           f"for {len(missing)} missing input hours.", flush=True)
     return cached + received
 

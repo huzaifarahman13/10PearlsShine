@@ -113,8 +113,8 @@ class RecoveryTests(TestCase):
         self.assertEqual([row["aqi_openweather_1_5"] for row in rows[:4]], [3, 3, 3, 3])
         spans = [(call.args[-2], call.args[-1]) for call in fetch.call_args_list]
         self.assertEqual([int((last-first).total_seconds()) + 1 for first, last in spans],
-                         [24 * 3600, 2 * 3600])
-        self.assertEqual(spans[0][0], start + pd.Timedelta(hours=2))
+                         [12 * 3600, 12 * 3600, 2 * 3600])
+        self.assertEqual(spans[0][0], start + pd.Timedelta(hours=16))
 
     def test_late_source_repairs_a_feature_without_degrading_another_field(self):
         times = pd.date_range("2026-12-01", periods=3, freq="h", tz="UTC")
