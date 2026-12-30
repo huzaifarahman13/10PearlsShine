@@ -1,6 +1,38 @@
 # Testing & Evaluation
 
-[Model scores](scores_by_metric.csv) · [Dataset window](summary.json) · [Full report](../PROJECT_REPORT.md) · [Automated tests](https://github.com/huzaifarahman13/10PearlsShine/actions/workflows/checks.yml)
+[17 December model scores](scores_by_metric.csv) · [17 December window](summary.json) · [Full report](../PROJECT_REPORT.md) · [Automated tests](https://github.com/huzaifarahman13/10PearlsShine/actions/workflows/checks.yml)
+
+## Live operation from 26 to 30 December 2026
+
+The audit covered **91 consecutive input hours** from 26 December at 18:00 UTC through 30 December at 12:00 UTC. Each [published snapshot](https://github.com/huzaifarahman13/agentweather-islamabad/commits/main/outlook.js) contained 24 future hours, eight fields, four completed agent decisions and a briefing for the same forecast. All 91 Pages builds succeeded. The longest interval between pushes was 1 hour 50 minutes 25 seconds, so delivery times varied.
+
+Of 212 hourly workflow checks (#551–762), 211 passed. [Run #582](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/52074839061) hit an HTTP 403. [Run #583](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/52077680451) recovered before the first target hour. Checks include retries and skips when data was already current. The ledger recorded nine successful Groq calls with a median latency of 301 ms and no failed calls in this window. Other bulletins reused the approved sentence order with fresh numbers.
+
+### Daily and drift training
+
+All eight jobs completed. The drift agent requested one additional run each day. Each comparison scored the incumbent and candidates on the same rolling holdout. Six jobs promoted a new version and two kept the incumbent.
+
+| December | Daily workflow | Drift-triggered training |
+| --- | --- | --- |
+| 27 | [Promoted v14](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/52077034861) | [Promoted v15](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/52105259000) |
+| 28 | [Promoted v16](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/52260312970) | [Kept v16](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/52293094943) |
+| 29 | [Promoted v17](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/52485075925) | [Promoted v18](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/52519363886) |
+| 30 | [Promoted v19](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/52713615171) | [Kept v19](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/52746885643) |
+
+On the validation week ending 30 December at 07:00 UTC, [SARIMAX v19](v19_validation.csv) achieved a mean relative RMSE of **0.8175**. The incumbent scored 0.8190, persistence 1.0000, Ridge 1.0179 and LSTM 1.0329. Rain amount and probability had negative R² (−0.069 and −0.023). Wind direction had a mean angular error of 62.3°. These remain weaknesses despite the overall improvement.
+
+### How the issued forecasts performed
+
+By the cutoff, 67 of the 91 input hours had a matching observation 24 hours later. We used the latest complete issue for each input hour, checked that it preceded the target and compared it with the stored provider values. The targets span 27 December at 18:00 UTC through 30 December at 12:00 UTC. These results cover **live versions 13–18**. Version 19 had no elapsed +24-hour targets yet.
+
+| Hazard | Hits | Misses | False alarms | Correct negatives | Precision | Recall |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Poor air quality | 32 | 2 | 26 | 7 | 55.2% | 94.1% |
+| Elevated UV | 5 | 1 | 1 | 60 | 83.3% | 83.3% |
+
+All 67 AQI labels came from OpenWeather. The air alert caught 32 of 34 hazardous hours but also raised 26 false alarms. The other five rules recorded no positive cases or false alarms, leaving their recall unknown.
+
+The +24-hour forecasts beat the previous-day RMSE on six of eight fields. Temperature (1.59 versus 1.42 °C) and UV (0.183 versus 0.159) trailed persistence. Rain totaled 0.78 mm in the forecasts versus 1.70 mm in provider data. Mean angular error was 38.4°. Weather labels include modeled estimates, and this short sample cannot establish severe-weather performance.
 
 ## Production validation on 26 December 2026
 
