@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from math import isfinite
 from typing import Any
 
-from agentweather.sources.http import get_json
+from agentweather.sources.http import ProviderError, get_json
 
 
 GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
@@ -94,6 +95,27 @@ def fetch_weather_history(
     )
 
 
+def _hours(data):
+    """Keep valid UTC stamps in their original positions in each provider array."""
+    if not isinstance(data, dict) or not isinstance(data.get("time"), list):
+        raise ProviderError("Open-Meteo returned no hourly time array.")
+    for index, value in enumerate(data["time"]):
+        if not isinstance(value, str):
+            continue
+        try:
+            yield index, _utc_iso(value)
+        except (ValueError, OverflowError):
+            continue
+
+
+def _number(values, index):
+    if isinstance(values, list) and index < len(values):
+        value = values[index]
+        if type(value) in (int, float) and isfinite(value):
+            return value
+    return None
+
+
 def hourly_records(
     payload: dict[str, Any],
     *,
@@ -102,19 +124,17 @@ def hourly_records(
     fetched_at: datetime | None = None,
 ) -> list[dict[str, Any]]:
     hourly = payload.get("hourly") or {}
-    times = hourly.get("time") or []
     fetch_time = (fetched_at or datetime.now(timezone.utc)).astimezone(timezone.utc)
     records: list[dict[str, Any]] = []
-    for index, time_value in enumerate(times):
+    for index, time_value in _hours(hourly):
         row: dict[str, Any] = {
             "location_id": location_id,
-            "timestamp": _utc_iso(time_value),
+            "timestamp": time_value,
             "source": source,
             "fetched_at": fetch_time.isoformat(),
         }
         for api_field, field in FIELD_MAP.items():
-            values = hourly.get(api_field) or []
-            row[field] = values[index] if index < len(values) else None
+            row[field] = _number(hourly.get(api_field), index)
         records.append(row)
     return records
 
@@ -140,7 +160,6 @@ AIR_BANDS = {
 
 def air_estimates(location, hours):
     """Use complete CAMS pollutant vectors only. Never substitute EU or US AQI."""
-    import math
     from bisect import bisect_right
     import pandas as pd
 
@@ -152,19 +171,19 @@ def air_estimates(location, hours):
     fetched = datetime.now(timezone.utc).isoformat()
     data = payload.get("hourly") or {}
     records = {}
-    for i, stamp in enumerate(data.get("time", [])):
-        hour = pd.Timestamp(_utc_iso(stamp))
+    for i, stamp in _hours(data):
+        hour = pd.Timestamp(stamp)
         if hour not in hours:
             continue
         row = {"timestamp": hour.isoformat(), "fetched_at": fetched, "location_id": location.id,
                "source": "open_meteo_cams_estimate", "no_ug_m3": None, "nh3_ug_m3": None}
         bands = []
         for field, (name, thresholds) in AIR_BANDS.items():
-            values = data.get(field) or []
-            if i >= len(values) or values[i] is None or not math.isfinite(values[i]) or values[i] < 0:
+            value = _number(data.get(field), i)
+            if value is None or value < 0:
                 break
-            row[name] = values[i]
-            bands.append(1 + bisect_right(thresholds, values[i]))
+            row[name] = value
+            bands.append(1 + bisect_right(thresholds, value))
         else:
             row["aqi_openweather_1_5"] = max(bands)
             records[hour] = row

@@ -19,10 +19,50 @@ def _latest(rows, grid):
 
 def _merge(saved, records, fields, grid, provider):
     columns = ["location_id", "timestamp", "source", "fetched_at", "reported_at", *fields]
-    frames = [saved[columns]]
-    if records:
-        frames.append(_source_frame(records, fields, grid[0], grid[-1] + HOUR, provider)[columns])
-    return pd.concat(frames, ignore_index=True).drop_duplicates("timestamp", keep="first")
+    saved = saved[columns]
+    if not records:
+        return saved.copy(), pd.DatetimeIndex([], tz="UTC")
+    fresh = _source_frame(records, fields, grid[0], grid[-1] + HOUR, provider)[columns]
+    # A late repair must add a reading and must not lose any original field.
+    # Keep a single provider per hour so every raw label stays attributable.
+    old = saved.set_index("timestamp").reindex(fresh.timestamp)[list(fields)].notna().to_numpy()
+    new = fresh[list(fields)].notna().to_numpy()
+    fresh = fresh.loc[(new & ~old).any(axis=1) & ~(old & ~new).any(axis=1)]
+    combined = pd.concat([saved, fresh], ignore_index=True)
+    return combined.drop_duplicates("timestamp", keep="last"), fresh.timestamp
+
+
+def _weather(location, grid, missing):
+    """Use the archive for missing or incomplete hours even after HTTP success."""
+    if missing.empty:
+        return []
+    args = (location.latitude, location.longitude)
+    readings = {}
+    for source in ("open_meteo_forecast", "open_meteo_historical_forecast"):
+        if missing.empty:
+            break
+        try:
+            if source == "open_meteo_forecast":
+                payload = open_meteo.fetch_hourly_forecast(*args, forecast_hours=1, past_hours=len(grid)+1)
+            else:
+                payload = open_meteo.fetch_weather_history(*args, missing[0].date().isoformat(),
+                                                           missing[-1].date().isoformat())
+            rows = open_meteo.hourly_records(payload, location_id=location.id, source=source)
+        except ProviderError as exc:
+            print(f"::warning::{source} unavailable ({exc}).")
+            continue
+        for row in rows:
+            hour = pd.Timestamp(row["timestamp"])
+            if hour not in missing:
+                continue
+            # Do not mix provider fields within one observation or replace a
+            # partial reading with a less complete record.
+            previous = readings.get(hour, {})
+            if all(row[k] is not None or previous.get(k) is None for k in WEATHER_FIELDS):
+                readings[hour] = row
+        complete = [h for h, row in readings.items() if all(row[k] is not None for k in WEATHER_FIELDS)]
+        missing = missing.difference(complete)
+    return list(readings.values())
 
 
 def refresh(store, settings, *, days=5):
@@ -38,33 +78,25 @@ def refresh(store, settings, *, days=5):
         rows = store.read_frame(name="agentweather_" + name)
         return _latest(rows.loc[rows.location_id.eq(location.id)], grid)
 
-    weather = saved("weather_raw").dropna(subset=["temperature_c"])
+    weather = saved("weather_raw")
+    complete_weather = weather.dropna(subset=list(WEATHER_FIELDS))
     air = saved("air_raw").dropna(subset=["aqi_openweather_1_5"])
     features = saved("hourly")
     needed = grid[LOOKBACK_HOURS:]
-    if all(needed.difference(frame.timestamp).empty for frame in (weather, air, features)):
+    if all(needed.difference(frame.timestamp).empty for frame in (complete_weather, air, features)):
         print(f"All {len(needed)} completed hours already stored.", flush=True)
     else:
-        weather_rows = []
-        if len(weather) < len(grid):
-            args = (location.latitude, location.longitude)
-            try:
-                payload = open_meteo.fetch_hourly_forecast(*args, forecast_hours=1, past_hours=len(grid)+1)
-                source = "open_meteo_forecast"
-            except ProviderError:
-                payload = open_meteo.fetch_weather_history(*args, grid[0].date().isoformat(),
-                                                           grid[-1].date().isoformat())
-                source = "open_meteo_historical_forecast"
-            weather_rows = open_meteo.hourly_records(payload, location_id=location.id, source=source)
+        weather_rows = _weather(location, grid, grid.difference(complete_weather.timestamp))
         air_rows = _air(location, settings.openweather_api_key, grid.difference(air.timestamp))
-        w = _merge(weather, weather_rows, WEATHER_FIELDS, grid, "weather")
-        a = _merge(air, air_rows, AIR_FIELDS, grid, "air")
-        if not all(grid[-1] in set(frame.timestamp) for frame in (w, a)):
+        w, changed_weather = _merge(weather, weather_rows, WEATHER_FIELDS, grid, "weather")
+        a, changed_air = _merge(air, air_rows, AIR_FIELDS, grid, "air")
+        if not ((w.timestamp.eq(grid[-1]) & w.temperature_c.notna()).any()
+                and (a.timestamp.eq(grid[-1]) & a.aqi_openweather_1_5.notna()).any()):
             raise ProviderError("Latest completed weather or air hour unavailable.")
         batch = build_batch(settings, location, w, a, start, end)
-        batch.weather = batch.weather.loc[~batch.weather.timestamp.isin(weather.timestamp)]
-        batch.air = batch.air.loc[~batch.air.timestamp.isin(air.timestamp)]
-        print(f"New hours: {len(batch.weather)} weather, {len(batch.air)} air. "
+        batch.weather = batch.weather.loc[batch.weather.timestamp.isin(changed_weather)]
+        batch.air = batch.air.loc[batch.air.timestamp.isin(changed_air)]
+        print(f"New or repaired hours: {len(batch.weather)} weather, {len(batch.air)} air. "
               f"Rebuilt {len(batch.features)} feature rows.", flush=True)
         batch.write(store)
     origin = grid[-1].isoformat()

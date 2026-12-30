@@ -49,9 +49,19 @@ def hourly_records(
     fetch_time = (fetched_at or datetime.now(timezone.utc)).astimezone(timezone.utc)
     records = []
     for item in rows:
-        timestamp = datetime.fromtimestamp(int(item["dt"]), tz=timezone.utc)
-        main = item.get("main") or {}
+        # Skip bad entries individually so the fallback can recover only those hours.
+        if not isinstance(item, dict) or not isinstance(item.get("main"), dict):
+            continue
+        try:
+            timestamp = datetime.fromtimestamp(int(item["dt"]), tz=timezone.utc)
+        except (KeyError, TypeError, ValueError, OverflowError, OSError):
+            continue
+        main = item["main"]
+        if type(main.get("aqi")) not in (int, float) or main["aqi"] not in range(1, 6):
+            continue
         components = item.get("components") or {}
+        if not isinstance(components, dict):
+            components = {}
         records.append(
             {
                 "location_id": location_id,

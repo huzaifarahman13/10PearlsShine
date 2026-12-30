@@ -5,9 +5,10 @@ from unittest.mock import patch, MagicMock
 
 import pandas as pd
 
+from agentweather.ingestion.live import _weather
 from agentweather.ingestion.pipeline import Location, _air, _collect_air
 from agentweather.sources.http import ProviderError
-from agentweather.sources.open_meteo import AIR_BANDS, air_estimates
+from agentweather.sources.open_meteo import AIR_BANDS, HOURLY_FIELDS, air_estimates
 from agentweather.storage.parquet import ParquetStore
 
 
@@ -22,7 +23,7 @@ class LiveTests(TestCase):
         metrics = {key: [0, 0, 0, 0] for key in AIR_BANDS}
         metrics["pm2_5"] = [9.9, 10, 75, 90]
         metrics["ozone"][-1] = None
-        get.return_value = {"hourly": dict(metrics, time=self.grid[:4].astype(str))}
+        get.return_value = {"hourly": dict(metrics, time=self.grid[:4].astype(str).tolist())}
         rows = air_estimates(self.city, self.grid)
         self.assertEqual([r["aqi_openweather_1_5"] for r in rows.values()], [1, 2, 5])
         self.assertTrue(all(r["source"] == "open_meteo_cams_estimate" for r in rows.values()))
@@ -55,6 +56,35 @@ class LiveTests(TestCase):
         self.assertEqual(len(rows), 24)
         self.assertTrue(backup.call_args.args[1].equals(self.grid))
         self.assertEqual([r["timestamp"] for r in rows], list(self.grid))
+
+    @patch("agentweather.sources.open_meteo.fetch_weather_history")
+    @patch("agentweather.sources.open_meteo.fetch_hourly_forecast")
+    def test_weather_archive_recovers_incomplete_success_without_overwriting_primary(self, live, history):
+        times = self.grid[:3].astype(str).tolist()
+        fields = {key: [1, 2, 3] for key in HOURLY_FIELDS}
+        fields["temperature_2m"][1] = None
+        live.return_value = {"hourly": dict(fields, time=[times[0], times[1], "bad time"])}
+        archive = {key: [4, 5, 6] for key in HOURLY_FIELDS}
+        history.return_value = {"hourly": dict(archive, time=times)}
+        rows = _weather(self.city, self.grid, self.grid[:3])
+        self.assertEqual([r["temperature_c"] for r in rows], [1, 5, 6])
+        self.assertEqual(rows[0]["source"], "open_meteo_forecast")
+        self.assertEqual(rows[1]["source"], "open_meteo_historical_forecast")
+
+    @patch("agentweather.sources.open_meteo.get_json")
+    @patch("agentweather.sources.openweather.fetch_history")
+    def test_invalid_air_entries_are_isolated_and_missing_hours_recovered(self, live, backup):
+        timestamps = [int(t.timestamp()) for t in self.grid[:3]]
+        live.return_value = {"list": [
+            {}, {"dt": "invalid", "main": {"aqi": 2}}, {"dt": timestamps[0], "main": {"aqi": 4}},
+            {"dt": timestamps[1], "main": {"aqi": True}}, {"dt": timestamps[2], "main": None},
+        ]}
+        fields = {key: [0, 0, 0] for key in AIR_BANDS}
+        fields["ozone"][2] = "bad"
+        backup.return_value = {"hourly": dict(fields, time=self.grid[:3].astype(str).tolist())}
+        rows = _air(self.city, "test", self.grid[:3])
+        self.assertEqual([r["aqi_openweather_1_5"] for r in rows], [4, 1])
+        self.assertEqual(rows[1]["source"], "open_meteo_cams_estimate")
 
     def test_restore_interrupted_move(self):
         with TemporaryDirectory() as folder:
