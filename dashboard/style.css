@@ -331,6 +331,19 @@ select {
 .scroll {
   overflow: auto;
 }
+.history-summary {
+  font-size: 14px;
+  margin: 8px 0 14px;
+}
+.log .scroll {
+  max-height: min(360px, 50vh);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.log th {
+  position: sticky;
+  top: 0;
+}
 table {
   width: 100%;
   border-collapse: collapse;

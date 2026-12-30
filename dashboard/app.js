@@ -325,36 +325,47 @@ function explanation() {
     stat("Forecast", val(metric, d.values[hour][metric])) +
     `<p class="note">${d.model === "SARIMAX" ? "The reference is the fitted average level. The daily cycle shifts it for this hour, and recent readings adjust the result." : "The reference uses training medians. The two groups show the effects of restoring each set of features."} These contributions explain the model output. ${metric === 7 ? "Angles wrap at 360°." : ""}</p>`;
 }
+let driftType = "data", historyFilter = "all";
 function monitor() {
-  const ev = d.events.filter((e) => e.kind === "drift"),
-    fail = d.events.filter((e) => e.kind === "failure");
+  const drift = d.events.filter(e => e.kind === "drift"),
+    failures = d.events.filter(e => e.kind === "failure"),
+    requests = new Set(drift.filter(e => e.action === "training_requested").map(e => e.time)),
+    active = d.checks.filter(c => c.status === "drift").length;
   return `<h1>Monitoring</h1><section class="panel"><div class="row"><h2>Latest drift checks</h2><select id="type" aria-label="Drift type"><option value="data">Input data</option><option value="mixed">Live error · all direct leads</option><option value="model">Forecast error · +24 h</option></select></div><div id="checks"></div></section>
-<section class="panel"><h2>Drift history · Last five days</h2>${
-    ev.length
-      ? table(
-          ["PKT", "Type", "Metric", "Score", "Limit", "Action"],
-          ev.map((e) => [
-            time(e.time),
-            e.drift_type,
-            names[fields.indexOf(e.metric)],
-            fmt(e.score, 3),
-            fmt(e.threshold, 3),
-            e.action.replaceAll("_", " "),
-          ]),
-        )
-      : "No drift events recorded."
-  }</section>
+<section class="panel"><div class="row"><h2>Drift history · Last five days</h2><select id="history-filter" aria-label="Drift history filter"><option value="all">All events</option><option value="training_requested">Training requested</option><option value="cooldown">Cooldown</option><option value="training_paused">Training paused</option></select></div>
+<p class="history-summary">${drift.length} events · ${requests.size} distinct training request${requests.size === 1 ? "" : "s"} · ${active} of ${d.checks.length} checks currently flagged</p>
+<div id="history" class="log"></div></section>
 <section class="panel"><h2>Failed calls · Last five days</h2>${
-    fail.length
-      ? table(
+    failures.length
+      ? '<div class="log">' + table(
           ["PKT", "Agent", "Error", "Fallback"],
-          fail.map((e) => [time(e.time), e.agent, e.error_type, e.fallback]),
-        )
+          failures.map((e) => [time(e.time), e.agent, e.error_type, e.fallback]),
+        ) + "</div>"
       : "No failed calls recorded in the recent ledger."
   }</section>`;
 }
+function showHistory() {
+  historyFilter = $("history-filter").value;
+  const events = d.events.filter(e => e.kind === "drift" &&
+    (historyFilter === "all" || e.action === historyFilter));
+  $("history").innerHTML = events.length
+    ? table(["PKT", "Type", "Metric", "Score", "Limit", "Action"],
+        events.map(e => [time(e.time), e.drift_type, names[fields.indexOf(e.metric)],
+          fmt(e.score, 3), fmt(e.threshold, 3), e.action.replaceAll("_", " ")]))
+    : "<p>No drift events match this filter.</p>";
+}
+function bindMonitoring() {
+  if (!$("type")) return;
+  $("type").value = driftType;
+  $("type").onchange = checks;
+  $("history-filter").value = historyFilter;
+  $("history-filter").onchange = showHistory;
+  checks();
+  showHistory();
+}
 function checks() {
-  let k = $("type").value;
+  const k = $("type").value;
+  driftType = k;
   $("checks").innerHTML =
     "<p>" +
     (k === "data"
@@ -381,10 +392,7 @@ function checks() {
 }
 function start() {
   render();
-  if ($("type")) {
-    $("type").onchange = checks;
-    checks();
-  }
+  bindMonitoring();
   window.scrollTo(0, 0);
 }
 $("refresh").onclick = () => location.reload();
@@ -415,15 +423,17 @@ async function checkForUpdate() {
         Object.keys(next.fields).join() !== fields.join() ||
         next.values.length !== 24 || !next.values.every(row =>
           row.length === fields.length && row.every(Number.isFinite)) ||
-        !next.report?.text || next.agents.length !== 4 || !next.explanation?.parts) return;
+        !next.report?.text || Date.parse(next.report.start) !== first ||
+        Date.parse(next.report.origin_utc) !== Date.parse(next.origin) ||
+        next.agents.length !== 4 || !Array.isArray(next.checks) || !Array.isArray(next.events) ||
+        next.explanation?.parts?.length !== 24 || !next.explanation.parts.every(row =>
+          row.length === fields.length && row.every(parts =>
+            parts.length === 3 && parts.every(Number.isFinite)))) return;
     Object.assign(d, next);
     times.forEach((_, i) => { times[i] = first + i * 3600000; });
     hour = Math.max(0, times.findIndex(t => t + 3600000 > Date.now()));
     render();
-    if ($("type")) {
-      $("type").onchange = checks;
-      checks();
-    }
+    bindMonitoring();
   } catch {
     // Keep the last verified snapshot with its actual age during a network outage.
   } finally {

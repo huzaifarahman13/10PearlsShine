@@ -3,6 +3,7 @@ import argparse
 import json
 import shutil
 import subprocess
+from time import sleep
 from tempfile import TemporaryDirectory
 from pathlib import Path
 
@@ -134,10 +135,17 @@ def build(rows, champion, data, output, *, data_mode="production", scores=None):
     print("Public snapshot", origin, snapshot["model"], state["version"], "explanations", same)
 
 
-def _snapshot_origin(path: Path) -> pd.Timestamp:
+def _snapshot(path: Path) -> dict:
     source = path.read_text(encoding="utf-8").strip()
-    snapshot = json.loads(source.removeprefix("window.outlook=").removesuffix(";"))
-    return pd.Timestamp(snapshot["origin"])
+    return json.loads(source.removeprefix("window.outlook=").removesuffix(";"))
+
+
+def _snapshot_origin(path):
+    return pd.Timestamp(_snapshot(path)["origin"])
+
+
+def _issue(snapshot):
+    return pd.Timestamp(snapshot["origin"]), int(snapshot["published"])
 
 
 def verify_public():
@@ -160,34 +168,72 @@ def verify_public():
     raise RuntimeError("GitHub Pages has not served the exported outlook. Check Pages deployment.")
 
 
+def _retryable_git(exc):
+    if isinstance(exc, subprocess.TimeoutExpired):
+        return True
+    if exc.cmd[1] not in ("clone", "push"):
+        return False
+    detail = (exc.stderr or "").lower()
+    return any(token in detail for token in (
+        "error: 403", "error: 408", "error: 429", "error: 50", "timed out",
+        "could not resolve", "failed to connect", "connection reset", "early eof",
+        "http/2 stream", "non-fast-forward", "fetch first",
+    ))
+
+
+def _network_timeout(snapshot, delay=0):
+    if snapshot is None:
+        return 35
+    remaining = (pd.Timestamp(snapshot["start"]) - pd.Timestamp.now(tz="UTC")).total_seconds()
+    if remaining <= delay + 1:
+        raise ValueError("First target too close or elapsed. Refresh hourly ingestion.")
+    return min(35, remaining - delay - 1)
+
+
 def publish(*, ui_only=False):
-    """Publish only the static site using the caller's Git credentials."""
+    """Retry transient transport failures from a fresh checkout of the current tip."""
+    snapshot = None if ui_only else _snapshot(Path("dashboard/outlook.js"))
+    if snapshot is not None and snapshot.get("data_mode") != "production":
+        raise ValueError("Only a production snapshot can be published.")
+    for attempt, delay in enumerate((0, 20, 45), start=1):
+        if delay:
+            _network_timeout(snapshot, delay)
+            sleep(delay)
+        try:
+            _publish_once(snapshot)
+            return
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+            # Never print remote diagnostic text, URLs or authentication details.
+            reason = "timeout" if isinstance(exc, subprocess.TimeoutExpired) else f"exit {exc.returncode}"
+            message = f"Git {exc.cmd[1]} failed on attempt {attempt} ({reason})."
+            if attempt == 3 or not _retryable_git(exc):
+                raise RuntimeError(message) from None
+            print(f"::warning::{message} Retrying from the latest revision.", flush=True)
+
+
+def _publish_once(snapshot):
+    ui_only = snapshot is None
     url = "https://github.com/huzaifarahman13/agentweather-islamabad.git"
     files = ("index.html", "style.css", "app.js")
     if not ui_only:
         files += ("outlook.js", "daily_patterns.png", "timeseries.png", "distributions.png")
     with TemporaryDirectory(prefix="islamabad-pages-") as folder:
         def git(*args):
-            subprocess.run(["git", *args], cwd=folder, check=True)
+            return subprocess.run(["git", *args], cwd=folder, check=True, timeout=_network_timeout(snapshot),
+                                  capture_output=True, text=True, errors="replace").stdout
         git("clone", "--depth=1", "--branch", "main", url, ".")
         current = Path(folder) / "outlook.js"
-        if not ui_only and current.exists() and _snapshot_origin(current) > _snapshot_origin(Path("dashboard/outlook.js")):
-            print("Public forecast already has a newer origin.")
+        if not ui_only and current.exists() and _issue(_snapshot(current)) > _issue(snapshot):
+            print("Public forecast already has a newer issue.")
             return
         for file in files:
             shutil.copyfile(Path("dashboard") / file, Path(folder) / file)
         git("add", "--", *files)
-        if not subprocess.check_output(["git", "diff", "--cached", "--name-only"], cwd=folder):
+        if not git("diff", "--cached", "--name-only"):
             print("Published files already match.")
             return
         git("-c", "user.name=AgentWeather", "-c", "user.email=huzaifarahman13@users.noreply.github.com",
             "commit", "-m", "Update forecast dashboard interface" if ui_only else "Refresh public Islamabad forecast")
-        if not ui_only:
-            snapshot = json.loads(current.read_text(encoding="utf-8").strip().removeprefix("window.outlook=").removesuffix(";"))
-            if snapshot.get("data_mode", "production") != "production":
-                raise ValueError("Only a production snapshot can be published.")
-            if pd.Timestamp(snapshot["start"]) <= pd.Timestamp.now(tz="UTC"):
-                raise ValueError("First target elapsed before push. Refresh hourly ingestion.")
         git("push", "origin", "main")
 
 
@@ -221,10 +267,7 @@ def main():
     start = origin - pd.Timedelta(hours=119)
     history = load_hourly(start.date(), origin.date(), settings=settings, store=store)
     data = HourlyData(history.features.loc[start:origin], history.observed.loc[start:origin])
-    air = store.read_frame(name="agentweather_air_raw", version=2)
-    latest_air = air.loc[pd.to_datetime(air.timestamp, utc=True).eq(origin)]
-    if not latest_air.empty:
-        data.air_source = latest_air.sort_values("ingested_at_ms").iloc[-1].source
+    data.air_source = history.air_sources.get(origin)
     build(rows, champion, data, "dashboard/outlook.js")
     if args.require_current:
         if pd.Timestamp(state["forecast_start"]) <= pd.Timestamp.now(tz="UTC"):

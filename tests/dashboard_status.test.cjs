@@ -8,7 +8,7 @@ const start = Date.parse("2026-12-22T03:00:00Z");
 const hour = 3600000;
 
 function open(now, mode, legacy = false) {
-  const elements = Object.fromEntries(["status", "app", "refresh"].map((name) => [name, {}]));
+  const elements = Object.fromEntries(["status", "app", "refresh", "type", "checks", "history-filter", "history"].map((name) => [name, {}]));
   const location = { hash: "#monitor" };
   const window = {
     outlook: {
@@ -38,6 +38,7 @@ function open(now, mode, legacy = false) {
       incoming = {...window.outlook, ...changes};
       await update();
     },
+    elements,
     status: () => elements.status.innerHTML,
     activity: () => {
       location.hash = "#activity";
@@ -82,11 +83,36 @@ test("an open tab accepts a newer complete snapshot and ignores older or partial
   const fresh = {
     version: 19, origin: new Date(start - hour).toISOString(),
     published: start + 100, start: new Date(start + hour).toISOString(),
-    agents: [{}, {}, {}, {}], report: { text: "Briefing" }, explanation: {parts: []},
+    agents: [{}, {}, {}, {}], report: { text: "Briefing",
+      start: new Date(start + hour).toISOString(), origin_utc: new Date(start - hour).toISOString() },
+    explanation: {parts: Array.from({ length: 24 }, () => [[5, 0, 0]])},
   };
   await view.update({ ...fresh, values: [] });
   assert.equal(view.status(), before);
+  await view.update({ ...fresh, explanation: {parts: []} });
+  assert.equal(view.status(), before);
+  await view.update({ ...fresh, report: { ...fresh.report, start: new Date(start).toISOString() } });
+  assert.equal(view.status(), before);
+  const event = { kind: "drift", time: fresh.origin, metric: "aqi", drift_type: "data" };
+  fresh.events = [
+    { ...event, action: "training_requested" },
+    { ...event, action: "training_requested" },
+    { ...event, action: "cooldown" },
+  ];
+  const { type, history, "history-filter": filter } = view.elements;
+  type.value = "model";
+  type.onchange();
+  filter.value = "training_requested";
+  filter.onchange();
   await view.update(fresh);
+  assert.equal(type.value, "model");
+  assert.equal(filter.value, "training_requested");
+  assert.match(view.elements.app.innerHTML, /3 events .* 1 distinct training request /);
+  assert.match(history.innerHTML, /training requested/);
+  assert.doesNotMatch(history.innerHTML, /cooldown/);
+  filter.value = "all";
+  filter.onchange();
+  assert.match(history.innerHTML, /cooldown/);
   assert.match(view.status(), /v19/);
   await view.update({ ...fresh, published: start, version: 11 });
   assert.match(view.status(), /v19/);
