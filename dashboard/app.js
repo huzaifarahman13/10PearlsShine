@@ -338,8 +338,9 @@ function monitor() {
 <section class="panel"><h2>Failed calls · Last five days</h2>${
     failures.length
       ? '<div class="log">' + table(
-          ["PKT", "Agent", "Error", "Fallback"],
-          failures.map((e) => [time(e.time), e.agent, e.error_type, e.fallback]),
+          ["Logged (PKT)", "Model", "Agent", "Error", "Fallback"],
+          failures.map((e) => [time(e.issued || e.time), e.version ? "v" + e.version : "–",
+            e.agent, e.error_type, e.fallback]),
         ) + "</div>"
       : "No failed calls recorded in the recent ledger."
   }</section>`;
@@ -349,8 +350,9 @@ function showHistory() {
   const events = d.events.filter(e => e.kind === "drift" &&
     (historyFilter === "all" || e.action === historyFilter));
   $("history").innerHTML = events.length
-    ? table(["PKT", "Type", "Metric", "Score", "Limit", "Action"],
-        events.map(e => [time(e.time), e.drift_type, names[fields.indexOf(e.metric)],
+    ? table(["Issued (PKT)", "Model", "Type", "Metric", "Score", "Limit", "Action"],
+        events.map(e => [time(e.issued || e.time), e.version ? "v" + e.version : "–",
+          e.drift_type, names[fields.indexOf(e.metric)],
           fmt(e.score, 3), fmt(e.threshold, 3), e.action.replaceAll("_", " ")]))
     : "<p>No drift events match this filter.</p>";
 }

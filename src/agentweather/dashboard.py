@@ -104,9 +104,12 @@ def build(rows, champion, data, output, *, data_mode="production", scores=None):
     agents = records("agent")
     checks = next(a["checks"] for a in agents if a["agent"] == "drift")
     details = []
-    for row in rows[rows.kind.isin(["failure", "drift"])].sort_values("origin_utc", ascending=False).itertuples():
+    events = rows[rows.kind.isin(["failure", "drift"])].sort_values("written_at_ms", ascending=False)
+    for row in events.itertuples():
         event = json.loads(row.payload)
-        details.append(dict(kind=row.kind, time=row.origin_utc.isoformat(), **{
+        details.append(dict(kind=row.kind, time=row.origin_utc.isoformat(),
+                            version=int(row.model_version),
+                            issued=pd.Timestamp(row.written_at_ms, unit="ms", tz="UTC").isoformat(), **{
             k: event[k] for k in ("metric", "drift_type", "score", "threshold", "action",
                                     "agent", "error_type", "fallback") if k in event}))
     same = champion.version == state["version"] and data.features.index[-1] == origin
