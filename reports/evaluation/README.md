@@ -2,6 +2,21 @@
 
 [17 December model scores](scores_by_metric.csv) · [17 December window](summary.json) · [Full report](../PROJECT_REPORT.md) · [Automated tests](https://github.com/huzaifarahman13/10PearlsShine/actions/workflows/checks.yml)
 
+## SARIMAX v20, 30 December 2026
+
+On the validation week ending 18:00 UTC, [training run 25](https://github.com/huzaifarahman13/10PearlsShine/actions/runs/52823145557) promoted [SARIMAX v20](v20_validation.csv) with a relative RMSE of 0.740 versus 0.815 for v19 on the same targets (persistence = 1). These are development comparisons, separate from prospective monitoring.
+
+| RMSE | v19 | v20 |
+| --- | ---: | ---: |
+| Wind direction (degrees) | 78.61 | 57.74 |
+| Rain probability (percentage points) | 37.79 | 27.20 |
+| Precipitation (mm) | 1.224 | 1.158 |
+| OpenWeather AQI (1-5) | 0.730 | 0.702 |
+
+Across three rolling validation weeks ending 16, 23 and 30 December at 18:00 UTC, the same SARIMAX refit with [weather guidance](../../docs/TRAINING.md) reduced +24-hour AQI false alarms from 66 to 64 and misses from 21 to 18 across 435 origins. The first week had two additional misses. Wind direction and rain probability improved in each week. Rain depth worsened slightly in week two (0.245 to 0.246 mm RMSE) and remained difficult in the final week (R-squared 0.043).
+
+The registered model's [alert replay](v20_alerts.csv) covered 145 single-hour targets at +24 hours in the last week. It caught 95 of 102 poor-air hours and 8 of 9 high-UV hours, with 32 and 4 false alarms respectively. No other hazard occurred. The [issuance replay](v20_issuance.csv) separately tested 144 complete forecasts at leads +2 to +25, including the recursive last hour. Each field has 3,456 comparisons. These overlapping forecasts are not independent samples.
+
 ## Live operation from 26 to 30 December 2026
 
 The audit covered **91 consecutive input hours** from 26 December at 18:00 UTC through 30 December at 12:00 UTC. Each [published snapshot](https://github.com/huzaifarahman13/agentweather-islamabad/commits/main/outlook.js) contained 24 future hours, eight fields, four completed agent decisions and a briefing for the same forecast. All 91 Pages builds succeeded. The longest interval between pushes was 1 hour 50 minutes 25 seconds, so delivery times varied.
@@ -90,16 +105,3 @@ Use the Python 3.12 setup in the [README](../../README.md). Live commands requir
 The alert replay matched the published CSV exactly. Comparing the two forecast replays at six decimal places, UV mean absolute error differed by 0.000001. All other entries matched.
 
 Rolling results change as new observations arrive. A missing hazard class cannot support an estimate of its recall.
-
-## Weather guidance experiment, 30 December 2026
-
-On the validation week ending 18:00 UTC, the SARIMAX candidate scored 0.740 versus 0.815 for v19 on the same targets (persistence = 1). These are development comparisons, separate from prospective monitoring.
-
-| RMSE | v19 | Candidate |
-| --- | ---: | ---: |
-| Wind direction (degrees) | 78.61 | 57.74 |
-| Rain probability (percentage points) | 37.79 | 27.20 |
-| Precipitation (mm) | 1.224 | 1.158 |
-| OpenWeather AQI (1-5) | 0.730 | 0.702 |
-
-Across three rolling validation weeks ending 16, 23 and 30 December at 18:00 UTC, the same SARIMAX refit with [weather guidance](../../docs/TRAINING.md) reduced +24-hour AQI false alarms from 66 to 64 and misses from 21 to 18 across 435 origins. The first week had two additional misses. Wind direction and rain probability improved in each week. Rain depth worsened slightly in week two (0.245 to 0.246 mm RMSE) and remained difficult in the final week (R-squared 0.043).

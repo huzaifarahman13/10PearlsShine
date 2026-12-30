@@ -21,7 +21,8 @@ class GuidanceTests(TestCase):
         self.settings = SimpleNamespace(latitude=33.7, longitude=73.)
 
     @patch("agentweather.modeling.guidance.get_json")
-    def test_only_previous_runs_and_fail_closed(self, get):
+    @patch("builtins.print")
+    def test_only_previous_runs_and_fail_closed(self, warning, get):
         payload = self.data.to_dict("list")
         payload["time"] = self.times.astype(str).tolist()
         get.return_value = {"hourly": payload}
@@ -33,6 +34,8 @@ class GuidanceTests(TestCase):
         self.assertIsNone(guidance.fetch(self.settings, start, end))
         get.side_effect = ProviderError("offline")
         self.assertIsNone(guidance.fetch(self.settings, start, end))
+
+        self.assertEqual(warning.call_count, 2)
 
     def test_adjustment_wraps_angles_and_missing_guidance_is_identity(self):
         model = SimpleNamespace(predict=lambda x: np.tile([3, 120], (len(x), 1)))
