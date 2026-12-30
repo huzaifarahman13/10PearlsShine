@@ -227,6 +227,16 @@ class AgentTests(TestCase):
         self.assertAlmostEqual(check["threshold"], 1.5 * np.sqrt(10.))
         self.assertEqual(check["status"], "ok")
 
+    def test_replay_matches_ledger_microseconds_only_for_identical_instants(self):
+        actual = self.data.observed.iloc[:4].copy()
+        actual.index = actual.index.as_unit("ns")
+        predicted = actual.set_axis(actual.index.tz_convert("Etc/UTC").as_unit("us"))
+        pd.testing.assert_frame_equal(score_alerts(actual, predicted), score_alerts(actual, actual))
+        self.assertEqual(predicted.index.unit, "us")
+        for bad in (predicted.iloc[::-1], predicted.shift(1, freq="ns"), predicted.tz_localize(None)):
+            with self.assertRaisesRegex(ValueError, "same target hours"):
+                score_alerts(actual, bad)
+
     def test_replay_excludes_unknown_labels_and_undefined_rates(self):
         actual = self.data.observed.iloc[:4].copy()
         actual["uv_index"] = [float("nan"), 3., 3., 1.]

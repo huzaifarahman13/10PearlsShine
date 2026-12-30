@@ -30,6 +30,7 @@ class HourlyData:
     features: pd.DataFrame
     observed: pd.DataFrame
     air_source: str | None = None
+    air_sources: pd.Series | None = None
 
 
 def load_hourly(
@@ -50,14 +51,17 @@ def load_hourly(
     weather = _rows(store, "agentweather_weather_raw", location, hours)
     air = _rows(store, "agentweather_air_raw", location, hours)
 
-    # Weather sources may overlap after a recent range is backfilled. Use the
-    # same source as each stored feature row when that source has a raw reading.
-    weather = weather.reset_index()
-    expected_source = feature_rows["weather_source"].reindex(weather["timestamp"]).to_numpy()
-    weather["source_matches"] = weather["source"].eq(expected_source)
-    weather = weather.sort_values(["source_matches", "ingested_at"])
-    weather = weather.drop_duplicates("timestamp", keep="last").set_index("timestamp")
-    air = air.loc[~air.index.duplicated(keep="last")]
+    # A backfill or partial raw write can leave two providers at one timestamp.
+    # Prefer the provider committed with the features, then the latest raw reading.
+    def matched(raw, column):
+        rows = raw.reset_index()
+        expected = feature_rows[column].reindex(rows["timestamp"]).to_numpy()
+        rows["source_matches"] = rows["source"].eq(expected)
+        rows = rows.sort_values(["source_matches", "ingested_at"])
+        return rows.drop_duplicates("timestamp", keep="last").set_index("timestamp")
+
+    weather = matched(weather, "weather_source")
+    air = matched(air, "air_source")
     raw = weather[WEATHER_TARGETS].join(air[["aqi_openweather_1_5"]], how="outer")
     observed = raw.reindex(index=hours, columns=list(METRICS)).apply(pd.to_numeric, errors="coerce")
     observed = observed.replace([np.inf, -np.inf], np.nan)
@@ -67,7 +71,8 @@ def load_hourly(
         columns=["latitude", "longitude", "ingested_at_ms"], errors="ignore"
     )
     features = features.reindex(hours).astype("float64").replace([np.inf, -np.inf], np.nan)
-    return HourlyData(features=features, observed=observed)
+    sources = air["source"].reindex(hours).astype(object)
+    return HourlyData(features=features, observed=observed, air_sources=sources.where(sources.notna(), None))
 
 
 def expected_origin(now: pd.Timestamp) -> pd.Timestamp:
@@ -95,7 +100,9 @@ def latest_window(
         raise ValueError("No recent completed feature hour. Check the ingestion run.")
     end = available.index[-1]
     window = slice(end - pd.Timedelta(hours=hours - 1), end)
-    return HourlyData(data.features.loc[window], data.observed.loc[window])
+    sources = data.air_sources.loc[window] if data.air_sources is not None else None
+    return HourlyData(data.features.loc[window], data.observed.loc[window],
+                      air_source=sources.get(end) if sources is not None else None, air_sources=sources)
 
 
 def _rows(store: HopsworksStore, name: str, location: str, hours: pd.DatetimeIndex) -> pd.DataFrame:

@@ -17,9 +17,19 @@ from agentweather.modeling.registry import load_champion
 from agentweather.storage.hopsworks import HopsworksStore
 
 
+def _align_targets(observed: pd.DataFrame, predicted: pd.DataFrame) -> pd.DataFrame:
+    """Match exact instants across the ledger's microseconds and pandas time grids."""
+    actual, issued = observed.index, predicted.index
+    if actual.equals(issued):
+        return predicted
+    if all(isinstance(index, pd.DatetimeIndex) and index.tz is not None for index in (actual, issued)):
+        if actual.tz_convert("UTC").as_unit("ns").equals(issued.tz_convert("UTC").as_unit("ns")):
+            return predicted.set_axis(actual)
+    raise ValueError("Expected observations and forecasts at the same target hours.")
+
+
 def score_alerts(observed: pd.DataFrame, predicted: pd.DataFrame) -> pd.DataFrame:
-    if not observed.index.equals(predicted.index):
-        raise ValueError("Expected observations and forecasts at the same target hours.")
+    predicted = _align_targets(observed, predicted)
     scores = []
     for rule in RULES:
         actual = rule_hours(observed, rule)
@@ -48,9 +58,7 @@ def replay_issuance(model, window, origins, timezone):
         truth = window.observed.iloc[i+2:i+2+HORIZON]
         forecast = pd.concat([frame.iloc[part] for _, frame, part in
                               segments(model, inputs, truth.index[0], timezone)])
-        if not forecast.index.equals(truth.index):
-            raise ValueError("Issued forecast does not match expected timestamps.")
-        errors = forecast - truth
+        errors = _align_targets(truth, forecast) - truth
         errors["wind_direction_deg"] = (errors.wind_direction_deg + 180) % 360 - 180
         residuals.append(errors[list(METRICS)].to_numpy())
     if not residuals:

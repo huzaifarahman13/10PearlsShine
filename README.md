@@ -33,6 +33,8 @@ The site checks for updates every two minutes while open. An elapsed forecast is
 <details>
 <summary><strong>Explore model performance and limitations</strong></summary>
 
+On 30 December 2026, scheduled training selected SARIMAX v19 with a mean relative RMSE of **0.817**. [Review the validation and four days of production evidence](reports/evaluation/README.md).
+
 On the week ending 26 December 2026, SARIMAX v13 improved average relative RMSE to **0.849** against 0.853 for v12 and 1.000 for persistence. Temperature MAE was 0.87 °C. Rainfall remains a weakness. [Read the production results and source changes](reports/evaluation/README.md).
 
 On the validation week ending 17 December 2026 at 17:00 UTC, SARIMAX v10 scored **0.617** on mean relative RMSE against **1.000** for persistence. Lower is better. This development window included few rainy hours. Rainfall amount had an R² of 0.005. Air quality uses OpenWeather’s 1–5 scale. Alerts are experimental.
@@ -78,6 +80,6 @@ Open `dashboard/index.html` after export. For a new Hopsworks project, follow th
 
 [Tests](https://github.com/huzaifarahman13/10PearlsShine/actions/workflows/checks.yml) · [Hourly ingestion](https://github.com/huzaifarahman13/10PearlsShine/actions/workflows/ingestion.yml) · [Daily and drift training](https://github.com/huzaifarahman13/10PearlsShine/actions/workflows/training.yml) · [Backup timer](https://github.com/huzaifarahman13/10PearlsShine/actions/workflows/hourly-backup.yml)
 
-The hourly workflow checks freshness twice per hour. A backup timer covers delayed starts. Daily training runs at 06:43 Pakistan time. The dashboard displays the actual publication time so readers can identify delays.
+The hourly workflow checks freshness twice per hour. A backup timer covers delayed starts. Daily training is scheduled for 06:43 Pakistan time. GitHub can delay scheduled starts. The training history shows actual execution times. The dashboard displays the actual publication time so readers can identify delays.
 
 **Syed Huzaifa Rahman** · 10Pearls Shine · Data Science Internship
