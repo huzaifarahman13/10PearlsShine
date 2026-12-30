@@ -54,7 +54,7 @@ def replay_issuance(model, window, origins, timezone):
     for i in origins:
         if i < 119 or i + HORIZON + 1 >= len(window.observed):
             continue
-        inputs = HourlyData(window.features.iloc[i-119:i+1], window.observed.iloc[i-119:i+1])
+        inputs = HourlyData(window.features.iloc[i-119:i+1], window.observed.iloc[i-119:i+1], guidance=window.guidance)
         truth = window.observed.iloc[i+2:i+2+HORIZON]
         forecast = pd.concat([frame.iloc[part] for _, frame, part in
                               segments(model, inputs, truth.index[0], timezone)])
@@ -90,6 +90,11 @@ def main() -> None:
     window = load_hourly(start.date(), end.date(), settings=settings, store=store)
     window.features = window.features.loc[start:end]
     window.observed = window.observed.loc[start:end]
+    if getattr(champion.model, "correction", None) is not None:
+        from agentweather.modeling.guidance import fetch
+        window.guidance = fetch(settings, start, end)
+        if window.guidance is None:
+            raise RuntimeError("The registered model needs archived guidance for validation replay.")
     hours = window.observed.index
     origins = np.arange(hours.get_loc(split) - 1, len(hours) - HORIZON)
     actual = window.observed.iloc[origins + HORIZON]

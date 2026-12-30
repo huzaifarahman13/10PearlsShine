@@ -37,6 +37,7 @@ class SarimaxForecast:
     adapt_temperature: bool = False
     rain_centers: tuple | None = None
     recent_profile: bool = False
+    correction: Ridge | None = None
 
     def adjust_temperature(self, history, origins, design, residual):
         """Blend yesterday with a calendar curve shifted by the past day's mean anomaly."""
@@ -92,7 +93,9 @@ class SarimaxForecast:
         depth = float(wet.quantile(0.25)) if len(wet) else 0.
         probability = float(train.rain_probability_pct.mean())
         centers = (depth * probability / 100, probability, depth, float(wet.quantile(0.75)) if len(wet) else 0.)
-        return cls(params, timezone, adapt_temperature=True, rain_centers=centers, recent_profile=True)
+        from agentweather.modeling.guidance import fit as fit_guidance
+        return cls(params, timezone, adapt_temperature=True, rain_centers=centers,
+                   recent_profile=True, correction=fit_guidance(data.guidance, train))
 
     def predict(self, data: HourlyData, origins: np.ndarray) -> np.ndarray:
         # With an AR(1) residual the h-step forecast is the calendar mean plus
@@ -114,7 +117,9 @@ class SarimaxForecast:
             if len(output) == history.columns.get_loc("temperature_c"):
                 residual = self.adjust_temperature(history, origins, design, residual)
             output.append(self.profile(values, origins, len(output), future_mean + residual))
-        return decode(np.stack(output, axis=-1))
+        from agentweather.modeling.guidance import adjust
+        valid_times = hours[target_hours(origins).ravel()]
+        return adjust(self.correction, data.guidance, valid_times, decode(np.stack(output, axis=-1)))
 
 
 @dataclass

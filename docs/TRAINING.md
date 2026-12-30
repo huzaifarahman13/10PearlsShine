@@ -41,3 +41,11 @@ Install CPU PyTorch from its official package index before the project extras to
     agentweather-train --start 2026-11-15 --end 2026-12-12
 
 Add the register flag to the last command to write to the project's Hopsworks Model Registry. The measured pilot results are kept in the reports directory.
+
+## Archived weather forecasts
+
+New SARIMAX fits can use [Open-Meteo previous runs](https://open-meteo.com/en/docs/previous-runs-api). The `_previous_day2` fields describe forecasts made 48 hours before each target. The furthest recursive lead is 28 hours, so even the two-hour smoothing lookahead stays at least 18 hours behind the input cutoff.
+
+Ridge learns rain probability and an AQI correction on training rows alone. The model blends 80% calibrated probability, 20% predicted depth and 80% wind bearing from guidance with their local estimates. Bearing follows the shorter arc. During predicted wet spells the AQI estimate receives a 25% correction. Alert thresholds stay fixed. The ledger retains the inputs for replay and explanations.
+
+If the archive is incomplete or unavailable, forecasting continues with the local model. Training scores the local fallbacks and cannot replace a guided champion during that outage.

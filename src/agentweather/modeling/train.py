@@ -34,8 +34,10 @@ def _benchmark_id(hours: pd.DatetimeIndex, observed: np.ndarray, baseline: np.nd
     return digest.hexdigest()[:20]
 
 
-def promotion_decision(ratios: dict[str, float], incumbent_ratio: float | None) -> tuple[str, str]:
+def promotion_decision(ratios: dict[str, float], incumbent_ratio: float | None, *, missing_guidance: bool = False) -> tuple[str, str]:
     winner = min(ratios, key=ratios.get)
+    if missing_guidance:
+        return winner, "Guidance unavailable. Keep the guided incumbent until a complete comparison."
     if winner == "previous_day" or ratios[winner] >= 1:
         return winner, "No candidate strictly beat the 24-hour baseline."
     if incumbent_ratio is not None and ratios[winner] >= incumbent_ratio - 1e-6:
@@ -45,7 +47,7 @@ def promotion_decision(ratios: dict[str, float], incumbent_ratio: float | None) 
 
 def _registry_run(
     store: HopsworksStore, output: Path, ratios: dict[str, float], benchmark_id: str,
-    incumbent: Champion | None, incumbent_ratio: float | None,
+    incumbent: Champion | None, incumbent_ratio: float | None, *, missing_guidance: bool = False,
 ) -> dict:
     registry = store.project.get_model_registry()
     suffix = f"benchmark={benchmark_id}"
@@ -73,7 +75,7 @@ def _registry_run(
     current = max((int(m.version) for m in registry.get_models(champion_name)), default=None)
     if current != (incumbent.version if incumbent else None):
         raise RuntimeError("The champion changed during validation. Rerun before promoting.")
-    winner, reason = promotion_decision(ratios, incumbent_ratio)
+    winner, reason = promotion_decision(ratios, incumbent_ratio, missing_guidance=missing_guidance)
     state = {
         "candidate_versions": registered,
         "promoted": False,
@@ -144,6 +146,8 @@ def main() -> None:
         split, training_origins, validation_origins = training_windows(n_hours)
     except ValueError as exc:
         parser.error(str(exc))
+    from agentweather.modeling.guidance import fetch
+    data.guidance = fetch(settings, data.observed.index[0], data.observed.index[-1])
     actuals = data.observed.to_numpy()
     truth = actuals[target_hours(validation_origins)]
     models, predictions = fit_holdout(data, split, training_origins, validation_origins,
@@ -151,6 +155,10 @@ def main() -> None:
     baseline = predictions["previous_day"]
 
     incumbent = load_champion(store) if args.register else None
+    missing_guidance = bool(incumbent and getattr(incumbent.model, "correction", None) is not None
+                            and data.guidance is None)
+    if missing_guidance:
+        print("::warning::Evaluating local fallbacks only. Promotion is disabled for this run.")
     if incumbent:
         incumbent.check_holdout(data.observed.index[split])
         predictions["incumbent"] = incumbent.model.predict(data, validation_origins)
@@ -181,6 +189,7 @@ def main() -> None:
         "forecast_only_origins": HORIZON,
         "metric_fields": list(METRICS),
         "benchmark_id": benchmark,
+        "guidance": "previous_day2" if data.guidance is not None else None,
         "macro_rmse_ratio": ratios,
         "selected_family": winner,
         "libraries": {package: version(package) for package in (
@@ -204,7 +213,8 @@ def main() -> None:
     forecast.to_csv(out / "example_forecast.csv", index=False, float_format="%.6f")
     print("Validation macro RMSE ratio (lower is better):", json.dumps(ratios), flush=True)
     if args.register:
-        result = _registry_run(store, out, ratios, benchmark, incumbent, incumbent_ratio)
+        result = _registry_run(store, out, ratios, benchmark, incumbent, incumbent_ratio,
+                               missing_guidance=missing_guidance)
         _save_json(out / "registry.json", result)
         print("Registry result:", json.dumps(result), flush=True)
 

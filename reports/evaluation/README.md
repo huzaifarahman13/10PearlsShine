@@ -90,3 +90,16 @@ Use the Python 3.12 setup in the [README](../../README.md). Live commands requir
 The alert replay matched the published CSV exactly. Comparing the two forecast replays at six decimal places, UV mean absolute error differed by 0.000001. All other entries matched.
 
 Rolling results change as new observations arrive. A missing hazard class cannot support an estimate of its recall.
+
+## Weather guidance experiment, 30 December 2026
+
+On the validation week ending 18:00 UTC, the SARIMAX candidate scored 0.740 versus 0.815 for v19 on the same targets (persistence = 1). These are development comparisons, separate from prospective monitoring.
+
+| RMSE | v19 | Candidate |
+| --- | ---: | ---: |
+| Wind direction (degrees) | 78.61 | 57.74 |
+| Rain probability (percentage points) | 37.79 | 27.20 |
+| Precipitation (mm) | 1.224 | 1.158 |
+| OpenWeather AQI (1-5) | 0.730 | 0.702 |
+
+Across three rolling validation weeks ending 16, 23 and 30 December at 18:00 UTC, the same SARIMAX refit with [weather guidance](../../docs/TRAINING.md) reduced +24-hour AQI false alarms from 66 to 64 and misses from 21 to 18 across 435 origins. The first week had two additional misses. Wind direction and rain probability improved in each week. Rain depth worsened slightly in week two (0.245 to 0.246 mm RMSE) and remained difficult in the final week (R-squared 0.043).

@@ -54,6 +54,11 @@ def explain(champion, data, forecast):
                 residual[:, i] = model.rain_curve(history, [-1], history.columns[i])[0] - center
         baseline, first, second, full = map(decode, (base, calendar, base + residual, calendar + residual))
         labels = ["Daily cycle", "Recent readings"]
+        if model.correction is not None and data.guidance is not None:
+            from agentweather.modeling.guidance import adjust
+            second = adjust(model.correction, data.guidance, forecast.index, second)
+            full = adjust(model.correction, data.guidance, forecast.index, full)
+            labels[1] = "Readings and weather guidance"
     else:
         # An all-missing feature group uses the model's fitted training medians.
         def masked(weather, time):
@@ -90,6 +95,12 @@ def build(rows, champion, data, output, *, data_mode="production", scores=None):
         raise ValueError("Incomplete public forecast")
     def records(kind):
         return [json.loads(p) for p in current[current.kind == kind].payload]
+    guidance = records("guidance")
+    if guidance and guidance[0]["values"]:
+        from agentweather.modeling.guidance import KEYS
+        values = guidance[0]["values"]
+        index = pd.date_range(guidance[0]["start"], periods=len(values), freq="h")
+        data.guidance = pd.DataFrame(values, index=index, columns=KEYS)
     agents = records("agent")
     checks = next(a["checks"] for a in agents if a["agent"] == "drift")
     details = []
@@ -123,6 +134,7 @@ def build(rows, champion, data, output, *, data_mode="production", scores=None):
         "explanation": explanation,
     }
     snapshot["air_source"] = data.air_source
+    snapshot["guidance"] = guidance[0]["source"] if guidance else None
     for name, path in (("eda","eda_coverage"), ("scores","training/scores_by_metric"),
                        ("quality","alert_replay"), ("correlations","eda_correlations")):
         table = scores if name == "scores" and scores is not None else pd.read_csv(f"reports/{path}.csv")

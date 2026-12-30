@@ -81,6 +81,15 @@ def execute(store: HopsworksStore, settings: Settings, *, dry_run: bool, trainin
     if verify_editor:
         previous = {**previous, "report": {}}
     ledger = Ledger(origin, champion.version, champion.family)
+    if getattr(champion.model, "correction", None) is not None:
+        from agentweather.modeling.guidance import fetch
+        data.guidance = fetch(settings, origin + pd.Timedelta(hours=1), origin + pd.Timedelta(hours=28))
+        # Preserve exact inputs for deterministic export even if the provider revises a run.
+        ledger.log("guidance", "previous_day2", {
+            "source": "previous_day2" if data.guidance is not None else "unavailable",
+            "values": data.guidance.values.tolist() if data.guidance is not None else [],
+            "start": data.guidance.index[0].isoformat() if data.guidance is not None else None,
+        })
     try:
         state = run_graph(data, champion, history, ledger, previous, settings.city_timezone,
                           training_enabled and not dry_run,

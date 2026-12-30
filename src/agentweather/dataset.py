@@ -31,6 +31,7 @@ class HourlyData:
     observed: pd.DataFrame
     air_source: str | None = None
     air_sources: pd.Series | None = None
+    guidance: pd.DataFrame | None = None
 
 
 def load_hourly(

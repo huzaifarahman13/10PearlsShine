@@ -323,7 +323,7 @@ function explanation() {
       )
       .join("") +
     stat("Forecast", val(metric, d.values[hour][metric])) +
-    `<p class="note">${d.model === "SARIMAX" ? "The reference is the fitted average level. The daily cycle shifts it for this hour, and recent readings adjust the result." : "The reference uses training medians. The two groups show the effects of restoring each set of features."} These contributions explain the model output. ${metric === 7 ? "Angles wrap at 360°." : ""}</p>`;
+    `<p class="note">${d.model === "SARIMAX" ? "The reference is the fitted average level. The daily cycle and recent readings adjust it for this hour." : "The reference uses training medians. The two groups show the effects of restoring each set of features."} ${d.guidance === "previous_day2" ? "The second group includes Open-Meteo forecasts issued 48 hours before each target for air quality, rain and wind direction." : d.guidance === "unavailable" ? "Archived guidance was unavailable. This forecast uses local model inputs only." : ""} These contributions explain the model output. ${metric === 7 ? "Angles wrap at 360°." : ""}</p>`;
 }
 let driftType = "data", historyFilter = "all";
 function monitor() {

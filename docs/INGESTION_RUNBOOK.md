@@ -60,3 +60,9 @@ The public repository uses standard GitHub-hosted Linux runners. The freshness c
 Inspect the failing job step and the Actions summary. A successful ingestion can precede a failed agent run. Rerunning the job refreshes the same provider keys and skips a forecast already committed at that origin. For a missed date, use the ingestion backfill command in the README. Pause the hourly schedule or scheduled training using the corresponding Actions variable if provider capacity runs low. Manually triggered jobs still work when their schedules are paused.
 
 [GitHub runner billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions) · [GitHub scheduling notes](https://docs.github.com/en/actions/how-tos/troubleshoot-workflows#scheduled-workflow-delays)
+
+## Delayed training and archive growth
+
+The normal daily trigger is 06:43 PKT. From 06:58 until 12:43 PKT the existing GitHub backup timer checks for a successful or active training run. It can request up to two manual runs in that window. A late scheduled run skips duplicate work after success. Explicit requests and drift training remain independent. Both triggers rely on GitHub Actions, so a platform outage can delay both.
+
+The daily summary lists the total size of completed backup archives and the portion older than seven days. Review storage when this portion is nonzero or total archives reach 100 MB. This is an early warning threshold, not a provider quota. The inventory excludes live tables and recovery copies and never deletes data.

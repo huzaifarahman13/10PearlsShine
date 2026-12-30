@@ -32,4 +32,4 @@ def segments(model, data, start, timezone):
             inputs = features.rename_axis("timestamp").reset_index()
             derived = add_rolling_features(add_time_features(inputs, timezone)).set_index("timestamp")
             features.loc[times[0]] = derived.loc[times[0], features.columns]
-            data = HourlyData(features, observed)
+            data = HourlyData(features, observed, guidance=data.guidance)
