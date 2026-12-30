@@ -83,7 +83,14 @@ def refresh(store, settings, *, days=5):
     air = saved("air_raw").dropna(subset=["aqi_openweather_1_5"])
     features = saved("hourly")
     needed = grid[LOOKBACK_HOURS:]
-    if all(needed.difference(frame.timestamp).empty for frame in (complete_weather, air, features)):
+    # If the prior run stopped after repairing raw data, an older feature row
+    # may still exist for that timestamp. Rebuild it before declaring success.
+    written = features.set_index("timestamp").ingested_at_ms.reindex(needed)
+    stale = written.isna().any() or any(
+        raw.set_index("timestamp").ingested_at_ms.reindex(needed).gt(written).any()
+        for raw in (weather, air)
+    )
+    if not stale and all(needed.difference(frame.timestamp).empty for frame in (complete_weather, air)):
         print(f"All {len(needed)} completed hours already stored.", flush=True)
     else:
         weather_rows = _weather(location, grid, grid.difference(complete_weather.timestamp))
@@ -93,12 +100,15 @@ def refresh(store, settings, *, days=5):
         if not ((w.timestamp.eq(grid[-1]) & w.temperature_c.notna()).any()
                 and (a.timestamp.eq(grid[-1]) & a.aqi_openweather_1_5.notna()).any()):
             raise ProviderError("Latest completed weather or air hour unavailable.")
-        batch = build_batch(settings, location, w, a, start, end)
-        batch.weather = batch.weather.loc[batch.weather.timestamp.isin(changed_weather)]
-        batch.air = batch.air.loc[batch.air.timestamp.isin(changed_air)]
-        print(f"New or repaired hours: {len(batch.weather)} weather, {len(batch.air)} air. "
-              f"Rebuilt {len(batch.features)} feature rows.", flush=True)
-        batch.write(store)
+        if stale or len(changed_weather) or len(changed_air):
+            batch = build_batch(settings, location, w, a, start, end)
+            batch.weather = batch.weather.loc[batch.weather.timestamp.isin(changed_weather)]
+            batch.air = batch.air.loc[batch.air.timestamp.isin(changed_air)]
+            print(f"New or repaired hours: {len(batch.weather)} weather, {len(batch.air)} air. "
+                  f"Rebuilt {len(batch.features)} feature rows.", flush=True)
+            batch.write(store)
+        else:
+            print("No partial readings improved. Keeping existing feature rows.", flush=True)
     origin = grid[-1].isoformat()
     if os.getenv("GITHUB_ENV"):
         with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as file:

@@ -70,7 +70,7 @@ class HourlyDataTests(TestCase):
     @patch("agentweather.ingestion.live._weather")
     def test_retry_of_partially_cached_weather_preserves_complete_fields(self, weather, air):
         batch = self.batch()
-        # Cache a full day plus enough lookback to isolate the two partial hours.
+        # Both stored hours have temperatures but are missing humidity.
         raw = batch.weather.copy()
         raw["humidity_pct"] = raw["humidity_pct"].mask(raw.timestamp.isin(self.times[-2:]))
         frames = {"agentweather_air_raw": batch.air, "agentweather_weather_raw": raw,
@@ -83,7 +83,6 @@ class HourlyDataTests(TestCase):
         self.config.openweather_api_key = "test"
         with patch("agentweather.ingestion.live.Location.resolve", return_value=self.city), \
                 patch("agentweather.ingestion.live.pd.Timestamp", wraps=pd.Timestamp) as clock, \
-                patch("agentweather.ingestion.live.build_batch", wraps=build_batch), \
                 patch("agentweather.ingestion.pipeline.Batch.write", autospec=True) as write:
             clock.now.return_value = self.end
             refresh(store, self.config, days=1)
@@ -95,6 +94,28 @@ class HourlyDataTests(TestCase):
         self.assertEqual(repaired.features.uv_index.iloc[-1], 30.)
         self.assertEqual(repaired.features.humidity_pct.iloc[-1], 29.)
         self.assertTrue(repaired.features.humidity_pct_imputed.iloc[-1])
+
+    def test_completed_raw_repair_with_older_feature_timestamp_is_rebuilt_once(self):
+        batch = self.batch()
+        frames = {"agentweather_air_raw": batch.air.assign(ingested_at_ms=1),
+                  "agentweather_weather_raw": batch.weather.assign(ingested_at_ms=1),
+                  "agentweather_hourly": batch.features.assign(ingested_at_ms=1)}
+        frames["agentweather_weather_raw"].loc[28, "ingested_at_ms"] = 2
+        store = MagicMock()
+        store.read_frame.side_effect = lambda name: frames[name]
+        self.config.openweather_api_key = "test"
+        with patch("agentweather.ingestion.live.Location.resolve", return_value=self.city), \
+                patch("agentweather.ingestion.live.pd.Timestamp", wraps=pd.Timestamp) as clock, \
+                patch("agentweather.ingestion.live._air", return_value=[]), \
+                patch("agentweather.ingestion.live._weather", return_value=[]), \
+                patch("agentweather.ingestion.pipeline.Batch.write", autospec=True) as write:
+            clock.now.return_value = self.end
+            refresh(store, self.config, days=1)
+            self.assertEqual(len(write.call_args.args[0].features), 24)
+            self.assertTrue(write.call_args.args[0].weather.empty)
+            frames["agentweather_hourly"]["ingested_at_ms"] = 2
+            refresh(store, self.config, days=1)
+            write.assert_called_once()
 
     def test_newer_uncommitted_provider_does_not_change_targets_or_attribution(self):
         batch = self.batch()
